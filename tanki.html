@@ -264,9 +264,10 @@ function tyApply(){ // типы врагов и мировой босс: зав�
 tsApply({});
 /* Настройки игры (характеристики, скины, размеры, экономика) берутся из опубликованного файла config.json в репозитории, без обращения к серверу.
    Пока файла нет (до первой публикации), используется сервер. Админ видит рабочую копию и может скачать её для публикации. */
-let PUBTS=null,PUBCFG=null;
+let PUBTS=null,PUBCFG=null,PUBCOS=null,CFGP=null;
+const cfgFile=()=>CFGP||(CFGP=fetch('config.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(()=>null));
 const stab=o=>JSON.stringify(o,(k,v)=>v&&typeof v=='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
-function tsLoad(){return fetch('config.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{if(!j||typeof j.tstats!='object')throw 0;PUBTS=j.tstats;PUBCFG=j.cfg||{};return j.tstats}).catch(()=>fetch(API+'/api/tstats').then(r=>r.json()).then(j=>j.stats)).then(m=>{tsApply(m||{});if(typeof ovStat=='function')try{ovStat()}catch(e){}}).catch(()=>{})}
+function tsLoad(){return cfgFile().then(j=>{if(!j||typeof j.tstats!='object')throw 0;PUBTS=j.tstats;PUBCFG=j.cfg||{};PUBCOS=j.cos||null;return j.tstats}).catch(()=>fetch(API+'/api/tstats').then(r=>r.json()).then(j=>j.stats)).then(m=>{tsApply(m||{});if(typeof ovStat=='function')try{ovStat()}catch(e){}}).catch(()=>{})}
 function adWork(){return api('/api/admin/config',{}).then(j=>{if(j&&j.tstats){tsApply(j.tstats);return j}}).catch(()=>null)}
 const capOf=t=>t.ac!==undefined?Math.round(t.ac):Math.round(AMMOT/t.cd); // правка админа ac — вместимость боекомплекта этого танка
 // калибр орудия: подпись у каждого уровня орудия (gc1–gc3 в правках танка); пробитие и урон растут с калибром относительно стокового орудия; снаряды и склад — по подписи калибра
@@ -287,7 +288,7 @@ sv.tk=(sv.tk||[]).filter(id=>TANKS.some(t=>t.id==id));if(!sv.tk.includes('l1'))s
 sv.kl=sv.kl&&typeof sv.kl=='object'?sv.kl:{};sv.lt=sv.lt&&typeof sv.lt=='object'?sv.lt:{};for(const c of['l','m','h']){sv.mw[c]=Math.max(0,Math.floor(+sv.mw[c]||0));sv.kl[c]=Math.max(0,Math.floor(+sv.kl[c]||0))}}normSv();
 /* Монеты ведутся как журнал: любое изменение sv.co копится в qPend (сумма ещё не отправленных операций), а сервер складывает их сам.
    Так устаревшая вкладка или повторная отправка не могут перезаписать баланс. coSilent — выставить баланс без записи операции (после ответа сервера). */
-let qPend=0,qIn=null,myEp=0,coV=0,prt={},sent={},cloudSt='',cloudBusy=false,cloudOn=false,cloudT=0,cloudFly=false,adoptQ=null;
+let qPend=0,qIn=null,myEp=0,coV=0,prt={},sent={},cloudSt='',cloudBusy=false,cloudOn=false,cloudT=0,cloudFly=false,cloudAgain=0,adoptQ=null;
 try{const q=JSON.parse(localStorage.getItem('tk-q')||'{}');qPend=Math.round(+q.pend||0);qIn=q.inflight&&q.inflight.op?q.inflight:null}catch(e){}
 function wrapCo(){coV=Math.max(0,Math.floor(+sv.co||0));Object.defineProperty(sv,'co',{enumerable:true,configurable:true,get:()=>coV,set:x=>{x=Math.max(0,Math.floor(+x||0));if(x!==coV){qPend+=x-coV;coV=x}}})}
 const coSilent=x=>{coV=Math.max(0,Math.floor(+x||0))};
@@ -388,7 +389,7 @@ function b64d(s){s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s),u=new U
 try{const t=localStorage.getItem('rm-token');if(t){const q=JSON.parse(b64d(t.split('.')[0]));if(q.k==='s'&&q.exp>Date.now()){tok=t;me=q}else localStorage.removeItem('rm-token')}}catch(e){}
 function api(path,body,opt){const o={method:body?'POST':'GET',headers:{}};if(opt&&opt.ka)o.keepalive=true;if(tok)o.headers.Authorization='Bearer '+tok;if(body){o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
  return fetch(API+path,o).then(r=>{if(r.status===401)logout();return r.json().then(j=>{if(r.status===403&&j&&j.error==='banned')SUP.ban(j.until,j.reason,api,logout);else if(j&&j.ban&&(path=='/api/me'||path=='/api/support'))SUP.ban(j.ban.until,j.ban.reason,api,logout);if(!r.ok)throw j;return j})})}
-function logout(){tok=me=runTok=null;try{localStorage.removeItem('rm-token')}catch(e){}renderAuth()}
+function logout(){try{svs();cloudFlush(true)}catch(e){}tok=me=runTok=null;try{localStorage.removeItem('rm-token')}catch(e){}renderAuth()}
 let SUPR=0;function renderAuth(){const a=$('#au');a.innerHTML='';
  if(me){if(me.a&&me.a.indexOf('https://')===0){const im=document.createElement('img');im.src=me.a;im.alt='';a.appendChild(im)}
   const n=document.createElement('span');n.textContent=me.n+' · рекорды идут в рейтинг';a.appendChild(n);const cs=document.createElement('span');cs.className='cs sm';cs.textContent=cloudSt;a.appendChild(cs);
@@ -409,19 +410,22 @@ const partOf=k=>{const o={};for(const f of PARTS[k])if(sv[f]!==undefined)o[f]=sv
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36);
 const persistQ=()=>{try{localStorage.setItem('tk-q',JSON.stringify({pend:qPend,inflight:qIn}))}catch(e){}};
 function cloudUI(m){cloudSt=m;const e=document.querySelector('#au .cs');if(e)e.textContent=m}
-function cloudDirty(){if(tok&&cloudOn&&!cloudT)cloudT=setTimeout(()=>{cloudT=0;cloudFlush()},started&&!over?25000:8000)} // в бою сохраняем реже, итог боя уходит сразу после него
+/* Сохранение по событиям, без таймеров: на сервер прогресс уходит при выходе из боя (конец, смерть, выход, бой с боссом), при выходе из аккаунта, при сворачивании или закрытии страницы и перед любой покупкой через сервер (syncNow). Всё остальное время прогресс и недосланные операции хранятся на устройстве и переживают закрытие страницы. */
+const cloudHas=()=>!!qIn||qPend!==0||Object.keys(PARTS).some(k=>JSON.stringify(partOf(k))!==sent[k]);
+function cloudDirty(){}
 function applyPart(k,v){for(const f of PARTS[k])if(v&&v[f]!==undefined)sv[f]=v[f]}
 function cloudRefresh(){normSv();TKc=eff(TK());svs();$('#co').textContent=sv.co;wselR();ovStat();if(!$('#ov').classList.contains('h')&&!$('#up').classList.contains('h'))garage()}
 function cloudApplyQ(){if(!adoptQ)return;const q=adoptQ;adoptQ=null;for(const k in q)applyPart(k,q[k]);cloudRefresh()}
-function cloudFlush(ka){if(!tok||!cloudOn||cloudFly)return;if(cloudT){clearTimeout(cloudT);cloudT=0}
+const flyEnd=()=>{cloudFly=false;if(cloudAgain){cloudAgain=0;setTimeout(()=>cloudFlush(),50)}}; // изменения, пришедшие пока шёл запрос, отправляются сразу после него
+function cloudFlush(ka){if(!tok||!cloudOn)return;if(cloudFly){cloudAgain=1;return}if(cloudT){clearTimeout(cloudT);cloudT=0}
  if(!qIn&&qPend!==0){qIn={op:uid(),d:qPend};qPend=0}
  const parts=[],js={};for(const k in PARTS){const j=JSON.stringify(partOf(k));if(j!==sent[k]){parts.push({k,base:prt[k]||0,v:partOf(k)});js[k]=j}}
  if(!qIn&&!parts.length)return;
  cloudFly=true;persistQ();const op=qIn;
- api('/api/tkp',{ops:op?[op]:[],parts,ep:myEp},{ka}).then(j=>{cloudFly=false;if(j.stale){qIn=null;qPend=0;if(!started&&!cloudBusy)cloudLoad();return}if(qIn===op)qIn=null;coSilent(j.bal+qPend);persistQ();let ch=false;
+ api('/api/tkp',{ops:op?[op]:[],parts,ep:myEp},{ka}).then(j=>{flyEnd();if(j.stale){qIn=null;qPend=0;if(!started&&!cloudBusy)cloudLoad();return}if(qIn===op)qIn=null;coSilent(j.bal+qPend);persistQ();let ch=false;
   for(const k in j.parts){const r=j.parts[k];prt[k]=r.rev;
    if(r.v){if(started&&!over){adoptQ=adoptQ||{};adoptQ[k]=r.v;sent[k]=js[k]}else{applyPart(k,r.v);sent[k]=JSON.stringify(partOf(k));ch=true}}else sent[k]=js[k]}
-  if(ch)cloudRefresh();cloudUI('☁ синхронизировано');cloudDirty()}).catch(e=>{cloudFly=false;cloudUI('☁ нет связи');if(!cloudT)cloudT=setTimeout(()=>{cloudT=0;cloudFlush()},30000)})}
+  if(ch)cloudRefresh();cloudUI('☁ синхронизировано')}).catch(e=>{cloudFly=false;cloudAgain=0;cloudUI('☁ нет связи')})}
 /* Локальный прогресс принадлежит аккаунту ('tk-own'). Гостевой прогресс (владельца нет) забирает первый вошедший аккаунт;
    прогресс другого аккаунта не смешивается с текущим: локальные данные сбрасываются, берётся только облако этого аккаунта. */
 function bindOwner(){let own=null;try{own=localStorage.getItem('tk-own')}catch(e){}
@@ -931,7 +935,7 @@ function wbDraw(){const b=wbBoss;if(!wb||!b)return;const ch=wbCh(),w=wb.warn;
   if(f.shape!='r')x.arc(f.x,f.y,f.R*S,0,7);else{x.arc(f.x,f.y,WB_RO*S,0,7);x.moveTo(f.x+WB_RI*S,f.y);x.arc(f.x,f.y,WB_RI*S,0,7,true)}x.fill('evenodd');x.restore()}
  const gr_=b.r*S*(1.3+ch*.9),gd=x.createRadialGradient(b.x,b.y,b.r*S*.4,b.x,b.y,gr_);gd.addColorStop(0,'rgba(170,130,255,'+(.15+ch*.45)+')');gd.addColorStop(1,'rgba(170,130,255,0)');x.save();x.fillStyle=gd;x.beginPath();x.arc(b.x,b.y,gr_,0,7);x.fill();
  if(ch>.6){x.strokeStyle='rgba(200,230,255,'+(.4+ch*.5)+')';x.lineWidth=2.5;x.lineCap='round';const n=3+(ch*4|0);for(let i=0;i<n;i++){let a=(i/n)*2*PI+(last/400),px=b.x+Math.cos(a)*b.r*S,py=b.y+Math.sin(a)*b.r*S;x.beginPath();x.moveTo(px,py);for(let k=0;k<4;k++){a+=R(-.35,.35);px+=Math.cos(a)*S*.55;py+=Math.sin(a)*S*.55;x.lineTo(px,py)}x.stroke()}}x.restore()}
-async function wbEnd(why){if(!wb||wb.done)return;wb.done=1;over=true;setPause(0);const b=wbBoss;wb.dmg=Math.max(0,Math.round(b?b.hp0-b.hp:0));wb.why=why;$('#wbh').classList.remove('on');
+async function wbEnd(why){if(!wb||wb.done)return;wb.done=1;over=true;setPause(0);try{svs();cloudFlush()}catch(e){}const b=wbBoss;wb.dmg=Math.max(0,Math.round(b?b.hp0-b.hp:0));wb.why=why;$('#wbh').classList.remove('on');
  await new Promise(r=>setTimeout(r,why=='dead'?900:350));wbSubmit()}
 function wbSubmit(){const w=wb;if(!w)return;api('/api/boss/finish',{run:w.run,dmg:w.dmg}).then(j=>{coFrom(j);evLoad();wbResult(w,j)}).catch(e=>{
   if(e&&e.error)ppShow('Урон не засчитан',e.error=='already_done'?'Этот бой уже был засчитан.':'Сервер отклонил результат ('+e.error+').',[['В меню',wbMenu]]);
@@ -1127,9 +1131,9 @@ function adOpen(tab){if(!ADMIN)return;tab=tab||'b';
  adPubBar();$('#adt2').onclick=()=>adOpen('e');$('#adt9').onclick=()=>adOpen('w');$('#adt3').onclick=()=>adOpen('c');$('#adt4').onclick=()=>adOpen('d');$('#adt5').onclick=()=>adOpen('b');$('#adt6').onclick=()=>adOpen('y');$('#adt7').onclick=()=>adOpen('g');$('#adt10').onclick=()=>adOpen('x');$('#adt8').onclick=()=>adOpen('r');$('#adt11').onclick=()=>adOpen('s');
  if(tab=='e')adEvents($('#adc'));else if(tab=='w')adEvents($('#adc'),null,'b');else if(tab=='x')adEco($('#adc'));else if(tab=='c')adCfg($('#adc'));else if(tab=='d')adCos($('#adc'));else if(tab=='r')adCos($('#adc'),'r');else if(tab=='y')adTypes($('#adc'));else if(tab=='g')adGive($('#adc'));else if(tab=='s')adSup($('#adc'));else adBots($('#adc'))}
 function adPubBar(){const h=$('#adpub');if(!h)return;
- adWork().then(j=>{if(!j||!$('#adpub'))return;const dirty=PUBTS===null||stab(j.tstats)!=stab(PUBTS)||stab(j.cfg)!=stab(PUBCFG||{});
+ adWork().then(j=>{if(!j||!$('#adpub'))return;const dirty=PUBTS===null||stab(j.tstats)!=stab(PUBTS)||stab(j.cfg)!=stab(PUBCFG||{})||stab(j.cos||{})!=stab(PUBCOS||{});
   h.innerHTML=(dirty?'<span style="color:#ffb36b">⚠ '+(PUBTS===null?'Файл настроек ещё не опубликован.':'Есть неопубликованные правки.')+'</span> ':'<span style="color:#7ddc8a">✅ Все настройки опубликованы.</span> ')+'<button id="adpd" style="padding:5px 10px;border-radius:8px">⬇ Скачать настройки</button><small style="display:block;opacity:.7;margin-top:3px">Игроки видят только опубликованные настройки: скачайте файл, затем выполните <code>bash ~/deploy.sh site</code>.</small>';
-  $('#adpd').onclick=()=>{const b=new Blob([JSON.stringify({v:j.v,tstats:j.tstats,cfg:j.cfg})],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='config.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}})}
+  $('#adpd').onclick=()=>{const b=new Blob([JSON.stringify({v:j.v,tstats:j.tstats,cfg:j.cfg,cos:j.cos||{},builtin:j.builtin||{}})],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='config.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}})}
 // ТТХ ботов: те же характеристики, что у танка игрока, по классу и ступени. Не зависят от танков игрока
 const ADB=[['hp','Здоровье'],['sp','Скорость'],['tt','Поворот башни'],['dm','Урон за выстрел'],['cd','Перезарядка, с'],['rk','Рикошет, %'],['ab','Броня'],['pn','Пробитие'],['wt','Вес']];
 function adBots(host){
@@ -1365,7 +1369,7 @@ function adCfg(host){
  run({}).catch(()=>{msg.textContent='Нет связи с сервером.'});
  $('#acs').onclick=()=>{const set={};box.querySelectorAll('input').forEach(i=>{set[i.dataset.k]=i.value.trim()});$('#acs').disabled=true;run({set}).then(()=>{msg.textContent='✅ Сохранено.';$('#acs').disabled=false;try{invLoad()}catch(e){}}).catch(e=>{msg.textContent='Ошибка: неверное значение'+(e&&e.key?' ('+e.key+')':'');$('#acs').disabled=false})}}
 let COSL=null;
-function cosList(){return fetch(API+'/api/cosdefs').then(r=>r.json()).then(j=>{const m=Object.assign({},j.builtin||{});for(const k in (j.defs||{})){const x=j.defs[k];if(k.startsWith('rl:')&&!(x.d&&x.d.reward&&!x.d.lock))continue;m[k]=x.n}COSL=m;return m}).catch(()=>{COSL=COSL||{};return COSL})}
+function cosList(){return cfgFile().then(c=>c&&c.cos?{defs:c.cos,builtin:c.builtin||{}}:fetch(API+'/api/cosdefs').then(r=>r.json())).then(j=>{const m=Object.assign({},j.builtin||{});for(const k in (j.defs||{})){const x=j.defs[k];if(k.startsWith('rl:')&&!(x.d&&x.d.reward&&!x.d.lock))continue;m[k]=x.n}COSL=m;return m}).catch(()=>{COSL=COSL||{};return COSL})}
 function adLeft(ms){if(ms<=0)return 'истекло';const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5);return (d?d+' д ':'')+h+' ч'}
 const AWG=[['all','Всем, кто бил'],['1','Топ-1 по урону'],['2','Топ-2'],['3','Топ-3']];
 function awHtml(e){let aw=[];try{aw=e&&e.aw?JSON.parse(e.aw):[]}catch(x){}const has=(g,id)=>aw.some(r=>(g=='all'?r.all:(r.rank&&r.rank[0]==+g&&r.rank[1]==+g))&&r.items.includes(id));
