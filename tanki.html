@@ -774,7 +774,7 @@ function garage(){const u=$('#up');let h='',body='';
   body=`<p class='tg' style='padding:28px 0;font-size:15px'>Пока нет предложений</p>`}
  else if(gtk){const tt=TK(gtk);h=`<div class='cd'><button data-a='back' style='min-width:0'>← К дереву</button><button data-a='skins' style='min-width:0;border-color:${gsk?'#e8a73a':'transparent'}'>${gsk?'Модули и навыки':'Скины'}</button>${ADMIN?`<button data-a='gedit' style='min-width:0;border-color:${gedit?'#e8a73a':'transparent'}'>✎ Править${gedit?' · вкл':''}</button>`:''}</div>`;body=`<p style='min-height:20px;color:#e8a73a'>${gmsg}</p>`+(gsk?skinsHTML(tt):cardHTML(tt))}
  else{const n=Math.floor(sv.fx/EC.xfx);h=`<p>Свободный опыт: ${sv.fx} · Опыт копится на танке, на котором играете</p>`;
-  body=`<div class='cd'>${Object.entries(CL).map(([k,nm])=>`<button data-c='${k}' style='border-color:${gcl==k?'#e8a73a':'transparent'}'>${nm}</button>`).join('')}</div>${treeHTML(gcl)}<div class='cd'><button data-x='1'${n<1?' disabled':''}>Обменять свободный опыт<span class='st'>${n} 🪙 за ${n*EC.xfx} оп.</span></button></div>`}
+  body=`<div class='cd'>${Object.entries(CL).map(([k,nm])=>`<button data-c='${k}' style='border-color:${gcl==k?'#e8a73a':'transparent'}'>${nm}</button>`).join('')}</div>${treeHTML(gcl)}`}
 ovStat();wselR();$('#t1').textContent='🪖 Танчики';
  u.innerHTML=`<h2>Гараж · ${sv.co} 🪙</h2>${h}${body}<button class='cl'>Назад</button>`;u.classList.remove('h');
  const sync=()=>{svs();TKc=eff(TK());$('#co').textContent=sv.co};
@@ -801,7 +801,6 @@ u.querySelectorAll("[data-a='gedit']").forEach(b=>b.onclick=()=>{gedit=gedit?0:1
  u.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const[m,l]=b.dataset.v.split(':');install(TK(gtk),m,+l);gmsg='';sync();garage()});
  u.querySelectorAll('[data-su]').forEach(b=>b.onclick=()=>{gmsg=skUp(TK(gtk),b.dataset.su);sync();garage()});
  u.querySelectorAll('[data-ss]').forEach(b=>b.onclick=()=>{skSel(TK(gtk),b.dataset.ss);gmsg='';sync();garage()});
- u.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const n=Math.floor(sv.fx/EC.xfx);if(n>0){sv.co+=n;sv.fx-=n*EC.xfx;sync()}garage()});
  u.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const tt=TK(gtk),k=b.dataset.i;if(own(tt.id)&&skX(tt.id,k)&&!skOwn(tt.id,k)&&!skOff(tt,k)&&skG(tt,k)){gmsg='Покупка…';garage();skinGem(tt,k).then(m=>{gmsg=m;sync();pload();garage()});return}gmsg=skinClick(tt,k);sync();pload();garage()});
  u.querySelectorAll('[data-sn]').forEach(b=>b.onclick=()=>skEdit(TK(gtk),null));u.querySelectorAll('[data-sx]').forEach(b=>b.onclick=()=>skEdit(TK(gtk),b.dataset.sx));
  u.querySelector('.cl').onclick=()=>u.classList.add('h')}
@@ -1333,7 +1332,7 @@ function adGive(host){
   call(p).then(j=>{msg.textContent=(k=='give'?'✅ Выдано.':'✅ Забрано.')+(j.items?' Теперь у игрока: '+j.items[I.value]:'')+dcNote(j.dc);log()}).catch(fail)};
  $('#gv-g').onclick=()=>go('give');$('#gv-t').onclick=()=>go('take')}
 const ECF=[['Награда за бой',[['xpd','Опыт за убийство: очки ÷'],['cod','Монеты за убийство: очки ÷'],['ptg','Рост очков за ступень врагов, +'],['rwmin','Минимум награды на слабых волнах, ×'],['first','Бонус за новую волну (рекорд), доля набранного']]],
- ['Цены по умолчанию (танки с личной ценой не затрагиваются)',[['f2','Первый средний танк, 🪙'],['f3','Первый тяжёлый танк, 🪙'],['xb','Открытие танка II ступени, опыт'],['xg','Рост цены открытия за ступень, ×'],['gdv','Монеты открытия = опыт ÷'],['mx2','Блок Ур. 2: доля опыта открытия'],['mx3','Блок Ур. 3: доля опыта открытия'],['xfx','Свободного опыта за 1 монету']]],
+ ['Цены по умолчанию (танки с личной ценой не затрагиваются)',[['f2','Первый средний танк, 🪙'],['f3','Первый тяжёлый танк, 🪙'],['xb','Открытие танка II ступени, опыт'],['xg','Рост цены открытия за ступень, ×'],['gdv','Монеты открытия = опыт ÷'],['mx2','Блок Ур. 2: доля опыта открытия'],['mx3','Блок Ур. 3: доля опыта открытия']]],
  ['Ремонт',[['rpb','Ремонт на волне, основа 🪙'],['rpg','Ремонт на волне, рост за ремонт, ×'],['rep','Ремонт после боя, 🪙 × ступень танка']]]];
 function adEco(host){
  host.innerHTML='<p>Экономика: награды за бой и цены по умолчанию. Действуют сразу у всех. Накопленные игроками опыт и монеты не меняются. Под полем — стандартное значение; пустое поле или стандарт — как в игре по умолчанию.</p><div id="aec"></div><div class="oa"><button id="aes">Сохранить</button><button id="aer">Сбросить всё к стандарту</button></div><small id="aem"></small><div class="dt" style="text-align:left"><b>Калькулятор дохода за забег</b><small style="display:block;opacity:.7;margin:4px 0">Считает по цифрам из полей выше (ещё не сохранённым тоже). Число врагов и их типы берутся из игры (волна: 3 + 2×номер, не больше 24; каждая 5-я с боссом); без личных цен танка, бонусов за рекорд и дропа.</small><div id="acc" style="display:grid;grid-template-columns:1fr 110px;gap:6px 10px;align-items:center"></div><div id="aco" style="margin-top:8px"></div></div>';
