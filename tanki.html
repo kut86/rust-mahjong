@@ -404,7 +404,7 @@ const partOf=k=>{const o={};for(const f of PARTS[k])if(sv[f]!==undefined)o[f]=sv
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36);
 const persistQ=()=>{try{localStorage.setItem('tk-q',JSON.stringify({pend:qPend,inflight:qIn}))}catch(e){}};
 function cloudUI(m){cloudSt=m;const e=document.querySelector('#au .cs');if(e)e.textContent=m}
-function cloudDirty(){if(tok&&cloudOn&&!cloudT)cloudT=setTimeout(()=>{cloudT=0;cloudFlush()},8000)}
+function cloudDirty(){if(tok&&cloudOn&&!cloudT)cloudT=setTimeout(()=>{cloudT=0;cloudFlush()},started&&!over?25000:8000)} // в бою сохраняем реже, итог боя уходит сразу после него
 function applyPart(k,v){for(const f of PARTS[k])if(v&&v[f]!==undefined)sv[f]=v[f]}
 function cloudRefresh(){normSv();TKc=eff(TK());svs();$('#co').textContent=sv.co;wselR();ovStat();if(!$('#ov').classList.contains('h')&&!$('#up').classList.contains('h'))garage()}
 function cloudApplyQ(){if(!adoptQ)return;const q=adoptQ;adoptQ=null;for(const k in q)applyPart(k,q[k]);cloudRefresh()}
