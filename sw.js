@@ -1,6 +1,6 @@
 /* Сервис-воркер: игра открывается из кеша и работает без сети (кроме рейтинга и сохранений), обновления скачиваются в фоне и применяются по кнопке.
    Строка V подставляется скриптом deploy.sh (хеш файлов сайта): новый V = новая версия. API игры сюда не попадает. */
-const V = '96353752';
+const V = '1166b3b5';
 const CORE = 'rm-core-' + V, IMG = 'rm-img';
 const FILES = ['index.html', 'tanki.html', 'mahjong.html', 'privacy.html', 'frames.js', 'manifest.json'];
 const base = self.registration.scope;
@@ -23,6 +23,10 @@ self.addEventListener('fetch', e => {
   if (FILES.includes(path) || r.mode === 'navigate') {
     const key = base + (FILES.includes(path) ? path : 'index.html');
     e.respondWith(caches.open(CORE).then(c => c.match(key)).then(h => h || fetch(r)));
+    return;
+  }
+  if (path === 'config.json') { // настройки игры: сначала сеть, без сети — последняя сохранённая копия
+    e.respondWith(fetch(r).then(n => { if (n.ok) { const c = n.clone(); caches.open(IMG).then(x => x.put(base + 'config.json', c)); } return n; }).catch(() => caches.open(IMG).then(c => c.match(base + 'config.json')).then(h => h || Response.error())));
     return;
   }
   if (/^img\//.test(path)) { // картинки: из кеша, если нет — из сети и в кеш (ошибки 404 не кешируем)
