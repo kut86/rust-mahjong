@@ -41,7 +41,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .note{margin:4px 0 0;color:var(--muted);font-size:.85rem;text-align:center;line-height:1.5}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:1000;padding:16px}
 .ov.show{display:flex}
-.box{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--rust);border-radius:12px;padding:22px;max-width:460px;width:100%;text-align:center}
+.box{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--rust);border-radius:12px;padding:22px;max-width:460px;width:100%;text-align:center;box-sizing:border-box;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain}
 .box h2{margin:0 0 8px;font:700 1.5rem Impact,"Arial Narrow",sans-serif;letter-spacing:.03em}
 .box p{margin:0 0 12px;color:var(--muted);line-height:1.4}
 .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
