@@ -71,6 +71,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .lb tr.bn td.bc{text-align:center;height:112px}
 .lb tr.bn .bav{display:flex;justify-content:center;margin:6px 0 6px}.lb tr.bn .bav .pfx{margin:0}
 .lb tr.bn .bnm{font-weight:700;font-size:1.02rem;line-height:1.2;text-shadow:0 1px 3px #000,0 0 10px rgba(0,0,0,.85)}
+.lb tr.bn .bti{margin-top:4px}.lb tr.bn .bti .rl{padding:3px 11px 3px 8px;font-size:.74rem}
 .lb tr.bn .bsv{margin-top:2px;font-size:.8rem;font-weight:500;color:#e6e0d0;text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.8)}
 .lb tr.bn.pfx-pl td.rk{text-shadow:0 1px 3px #000}
 .plrl{margin:14px 0 2px;padding-top:12px;border-top:1px solid var(--line);text-align:center}
@@ -384,7 +385,7 @@ function openPlayer(p){
     function add(k,v){L.push('<div><span>'+k+'</span><b>'+v+'</b></div>')}
     if(j.tk){
       var best=Math.max.apply(null,j.tk.x),bi=j.tk.x.indexOf(best);
-      if(j.tk.ti)add('Титул','🏅 '+j.tk.ti);
+      if(j.tk.ti)add('Титул','<span class="rl" style="--c:#f2c14e"><i>🏅</i>'+j.tk.ti+'</span>');
       add('Танчики: рекорд волн',best+(j.tk.tn[bi]?' ('+N[bi]+', '+j.tk.tn[bi]+')':''));
       add('Волны по классам',j.tk.x.map(function(v,i){return N[i]+' '+v}).join(' · '));
       add('Убито врагов',j.tk.k.reduce(function(a,b){return a+b},0));
@@ -421,7 +422,7 @@ function cardRows(p,i,body,M){ // строка рейтинга Танчиков
   if(window.PFX)av.appendChild(PFX.el(p.a,p.n,p.f||['','',''],54));else if(p.a&&p.a.indexOf('https://')===0){var im=document.createElement('img');im.className='av';im.src=p.a;im.alt='';av.appendChild(im)}
   td.appendChild(av);
   var nm=document.createElement('div');nm.className='bnm';nm.textContent=p.n;td.appendChild(nm);
-  if(p.ti){var ti=document.createElement('div');ti.className='bsv';ti.textContent='🏅 '+p.ti;td.appendChild(ti)}
+  if(p.ti){var ti=document.createElement('div');ti.className='bti';var ch=document.createElement('span');ch.className='rl';ch.style.setProperty('--c','#f2c14e');var ci=document.createElement('i');ci.textContent='🏅';ch.appendChild(ci);ch.appendChild(document.createTextNode(p.ti));ti.appendChild(ch);td.appendChild(ti);td.style.height='146px'}
   if(M&&M.v){var sv=document.createElement('div');sv.className='bsv';sv.textContent=(M.vl||'')+M.v(p);td.appendChild(sv)}
   r.appendChild(td);r.style.cursor='pointer';r.onclick=function(){openPlayer(p)};
   if(window.PFX&&p.f&&p.f[2])PFX.row(r,p.f,1);
