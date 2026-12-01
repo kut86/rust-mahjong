@@ -384,6 +384,7 @@ function openPlayer(p){
     function add(k,v){L.push('<div><span>'+k+'</span><b>'+v+'</b></div>')}
     if(j.tk){
       var best=Math.max.apply(null,j.tk.x),bi=j.tk.x.indexOf(best);
+      if(j.tk.ti)add('Титул','🏅 '+j.tk.ti);
       add('Танчики: рекорд волн',best+(j.tk.tn[bi]?' ('+N[bi]+', '+j.tk.tn[bi]+')':''));
       add('Волны по классам',j.tk.x.map(function(v,i){return N[i]+' '+v}).join(' · '));
       add('Убито врагов',j.tk.k.reduce(function(a,b){return a+b},0));
@@ -420,6 +421,7 @@ function cardRows(p,i,body,M){ // строка рейтинга Танчиков
   if(window.PFX)av.appendChild(PFX.el(p.a,p.n,p.f||['','',''],54));else if(p.a&&p.a.indexOf('https://')===0){var im=document.createElement('img');im.className='av';im.src=p.a;im.alt='';av.appendChild(im)}
   td.appendChild(av);
   var nm=document.createElement('div');nm.className='bnm';nm.textContent=p.n;td.appendChild(nm);
+  if(p.ti){var ti=document.createElement('div');ti.className='bsv';ti.textContent='🏅 '+p.ti;td.appendChild(ti)}
   if(M&&M.v){var sv=document.createElement('div');sv.className='bsv';sv.textContent=(M.vl||'')+M.v(p);td.appendChild(sv)}
   r.appendChild(td);r.style.cursor='pointer';r.onclick=function(){openPlayer(p)};
   if(window.PFX&&p.f&&p.f[2])PFX.row(r,p.f,1);
