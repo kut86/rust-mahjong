@@ -738,7 +738,7 @@ function portalDraw(){for(const q of pz){const u=1-q.t/q.m,o=Math.min(1,u*5),a=l
   if(u<.25){const f=1-u/.25;x.strokeStyle='rgba(255,255,255,'+f+')';x.lineWidth=S*.18*f+1;x.lineJoin='round';x.beginPath();q.bolt.forEach((c,i)=>i?x.lineTo(c[0],c[1]):x.moveTo(c[0],c[1]));x.stroke();x.strokeStyle='rgba(150,170,255,'+f*.7+')';x.lineWidth=S*.5*f+2;x.stroke()}}}
 // Предупреждение об атаке босса: красные лучи (Каратель: кольцо) или красная полоса (Штурмовик: рывок). Босс замирает на tw секунд, потом бьёт ровно туда, куда показано
 /* ===== Автоприцел (предмет 🎯) и чувствительность ===== */
-const AIM_T=20,AIM_RANGE=11; // секунд действия; дальность захвата в клетках
+const AIM_T=60,AIM_RANGE=11; // секунд действия; дальность захвата в клетках
 let CTL={m:1,a:1};try{const q=JSON.parse(localStorage.getItem('tk-ctl')||'{}');CTL.m=C(+q.m||1,.5,2.5);CTL.a=C(+q.a||1,.5,2.5)}catch(e){}
 function ctlSave(){try{localStorage.setItem('tk-ctl',JSON.stringify(CTL))}catch(e){}}
 function aimClear(a,b){const dx=b.x-a.x,dy=b.y-a.y,n=Math.ceil(Math.hypot(dx,dy)/(S*.4));for(let i=1;i<n;i++){const qx=a.x+dx*i/n,qy=a.y+dy*i/n;for(const o of ob)if(!o.dead&&qx>o.x&&qx<o.x+o.w&&qy>o.y&&qy<o.y+o.h)return false}return true}
@@ -1007,7 +1007,7 @@ const BTN={x:'salvo',s:'shield',d:'dbl',r:'repair',a:'aim'},REPAIR_K=.5,ITEMS=[ 
  {k:'salvo',ico:'💥',n:'Залп',d:'5 секунд очень быстрой стрельбы: перезарядка в 2,9 раза короче.',h:'Нажмите кнопку 💥 справа в бою.',w:'Волны и бой с боссом (в бою с боссом — 1 раз за бой).'},
  {k:'shield',ico:'🛡',n:'Щит',d:'8 секунд защиты от обычных выстрелов. От разряда босса не спасает.',h:'Нажмите кнопку 🛡 справа в бою.',w:'Волны и бой с боссом (в бою с боссом — 1 раз за бой).'},
  {k:'dbl',ico:'⚡',n:'Двойная стрельба',d:'10 секунд: каждый выстрел вылетает двумя снарядами.',h:'Нажмите кнопку ⚡ справа в бою.',w:'Волны и бой с боссом (в бою с боссом — 1 раз за бой).'},
- {k:'aim',ico:'🎯',n:'Автоприцел',d:'20 секунд: башня сама наводится на ближайшего врага в зоне видимости, а стрельба идёт автоматически, только когда цель видна. Ручной прицел отключает наводку.',h:'Нажмите кнопку 🎯 справа в бою.',w:'Волны и бой с боссом (в бою с боссом — 1 раз за бой).'},
+ {k:'aim',ico:'🎯',n:'Автоприцел',d:'1 минута: башня сама наводится на ближайшего врага в зоне видимости, а стрельба идёт автоматически, только когда цель видна. Ручной прицел отключает наводку.',h:'Нажмите кнопку 🎯 справа в бою.',w:'Волны и бой с боссом (в бою с боссом — 1 раз за бой).'},
  {k:'repair',ico:'🔧',n:'Ремкомплект',d:'Мгновенно восстанавливает половину здоровья танка.',h:'Нажмите кнопку 🔧 справа в бою.',w:'Волны и бой с боссом (в бою с боссом — 1 раз за бой).'},
  {k:'key',ico:'🔑',n:'Ключ',d:'Открывает сундук.',h:'В инвентаре нажмите «Открыть сундук».',w:'Только в инвентаре. Падает с мирового босса.'},
  {k:'chest',ico:'📦',n:'Сундук',d:'Внутри золото 10–200, редко щит, залп, двойная стрельба, автоприцел или ремкомплект.',h:'Нужен ключ. Ежедневный бесплатный сундук ключа не требует.',w:'Только в инвентаре.'},
@@ -1116,23 +1116,37 @@ $('#dqb').onclick=dqOpen;
 /* ===== Достижения и титулы =====
    Условия и награды проверяет сервер (/api/tk/ach) по рекордам рейтинга; здесь только список для показа. Пороги должны совпадать с TK_ACH в worker.js.
    Игра зовёт сервер только когда по оценке что-то могло открыться (после боя) и при открытии экрана. */
-const ACH=[['w10','Новобранец','Дойти до 10 волны','w',10,200,0],['w25','Ветеран','Дойти до 25 волны','w',25,500,5],['w50','Танкист-ас','Дойти до 50 волны','w',50,1500,15],['w100','Легенда','Дойти до 100 волны','w',100,5000,50],
- ['b1','Охотник на боссов','Убить босса','b',1,300,0],['b10','Истребитель','Убить 10 боссов','b',10,1000,10],['b50','Гроза командиров','Убить 50 боссов','b',50,3000,30],
- ['k100','Боец','Уничтожить 100 танков','k',100,200,0],['k1000','Громила','Уничтожить 1000 танков','k',1000,1000,10],['k10000','Неудержимый','Уничтожить 10000 танков','k',10000,5000,40],
- ['m25','Универсал','Дойти до 25 волны на лёгком, среднем и тяжёлом классах','m',25,2000,20],['s1m','Миллионер','Набрать 1 000 000 очков за бой','s',1000000,1500,15]];
-let ach={c:[],t:'',st:null},achK=0,achB=0,achFly=false;
+const ACH=[['w10','Новобранец','Дойти до 10 волны','w',10,200,0,{repair:2}],
+ ['w25','Ветеран','Дойти до 25 волны','w',25,500,5,{repair:3,aim:1}],
+ ['w50','Танкист-ас','Дойти до 50 волны','w',50,1500,15,{repair:5,aim:2,chest:1}],
+ ['w100','Легенда','Дойти до 100 волны','w',100,5000,50,{repair:10,aim:5,chest:3,key:2}],
+ ['b1','Охотник на боссов','Убить босса','b',1,300,0,{shield:2,repair:1}],
+ ['b10','Истребитель','Убить 10 боссов','b',10,1000,10,{aim:2,key:1,chest:1}],
+ ['b50','Гроза командиров','Убить 50 боссов','b',50,3000,30,{aim:4,key:3,chest:2}],
+ ['k100','Боец','Уничтожить 100 танков','k',100,200,0,{repair:1}],
+ ['k1000','Громила','Уничтожить 1000 танков','k',1000,1000,10,{shield:3,salvo:3,chest:1}],
+ ['k10000','Неудержимый','Уничтожить 10000 танков','k',10000,5000,40,{dbl:5,aim:3,key:2,chest:2}],
+ ['m25','Универсал','Дойти до 25 волны на лёгком, среднем и тяжёлом классах','m',25,2000,20,{repair:3,aim:2,key:1,chest:2}],
+ ['s1m','Миллионер','Набрать 1 000 000 очков за бой','s',1000000,1500,15,{salvo:5,dbl:3,aim:2,chest:1}]];
+let ach={c:[],e:[],t:'',st:null},achK=0,achB=0,achFly=false;
+const AIC={repair:'🔧',aim:'🎯',chest:'📦',key:'🔑',shield:'🛡',salvo:'💥',dbl:'⚡'};
+const achRw=a=>[a[5]?a[5]+' 🪙':'',a[6]?a[6]+' 💎':'',...Object.keys(a[7]).map(k=>AIC[k]+a[7][k])].filter(Boolean).join(' · ');
 function achToast(t){let e=$('#atst');if(!e){e=document.createElement('div');e.id='atst';document.body.appendChild(e)}e.textContent=t;e.classList.add('s');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('s'),4200)}
-function achSync(t){if(!tok||achFly)return Promise.resolve();achFly=true;return api('/api/tk/ach',t===undefined?{}:{t}).then(j=>{achFly=false;ach={c:j.c||[],t:j.t||'',st:j.st};achK=0;achB=0;
+function achLabel(){const b=$('#acb');if(!b)return;const n=ach.e.filter(id=>!ach.c.includes(id)).length;b.textContent='🏆 Достижения'+(n?' · 🎁 '+n:'')}
+function achSync(body){if(!tok||achFly)return Promise.resolve();achFly=true;return api('/api/tk/ach',body||{}).then(j=>{achFly=false;const old=ach.e,had=!!ach.st;ach={c:j.c||[],e:j.e||[],t:j.t||'',st:j.st};achK=0;achB=0;
   if(j.items){INV=j.items;updSb()}if(j.bal!==undefined)coFrom({bal:j.bal});
-  for(const id of j.g||[]){const a=ACH.find(q=>q[0]==id);if(a)achToast('🏆 «'+a[1]+'»! '+(a[5]?'+'+a[5]+' 🪙 ':'')+(a[6]?'+'+a[6]+' 💎':''))}return j}).catch(()=>{achFly=false;return null})}
+  if((j.g||[]).length)achToast('🎁 Награда получена: '+j.g.map(id=>{const a=ACH.find(q=>q[0]==id);return a?'«'+a[1]+'»':''}).join(', '));
+  else{const nw=ach.e.filter(id=>!old.includes(id)&&!ach.c.includes(id));if(had&&!body)for(const id of nw){const a=ACH.find(q=>q[0]==id);if(a)achToast('🏆 Новое достижение «'+a[1]+'»! Заберите награду в меню «Достижения»')}}
+  achLabel();return j}).catch(()=>{achFly=false;return null})}
 function achCheck(sc){if(!tok)return;const st=ach.st;if(!st){achSync();return}const mw=sv.mw||{},ws=[mw.l|0,mw.m|0,mw.h|0],est={w:Math.max(st.w,...ws),m:Math.max(st.m,Math.min(...ws)),b:st.b+achB,k:st.k+achK,s:Math.max(st.s,sc|0)};
- if(ACH.some(a=>!ach.c.includes(a[0])&&est[a[3]]>=a[4]))achSync()}
+ if(ACH.some(a=>!ach.e.includes(a[0])&&est[a[3]]>=a[4]))achSync()}
 function achOpen(){if(!tok)return needLogin('🏆 Достижения');
  achSync().then(j=>{if(!j){ppShow('Не получилось','Нет связи с сервером.',[['Ок']]);return}
-  const st=j.st,rows=ACH.map(a=>{const ok=ach.c.includes(a[0]),v=Math.min(st[a[3]],a[4]),pc=Math.round(v/a[4]*100),cur=ach.t==a[0];
-   return '<div class="dt"><div class="dh"><div><b>'+(ok?'🏆 ':'🔒 ')+a[1]+'</b><span>'+a[2]+' · '+(a[3]=='s'||a[3]=='k'?v.toLocaleString('ru'):v)+' / '+(a[3]=='s'||a[3]=='k'?a[4].toLocaleString('ru'):a[4])+'</span></div></div><div style="height:8px;border-radius:5px;background:#17233b;margin:8px 0"><div style="height:100%;width:'+pc+'%;border-radius:5px;background:'+(ok?'#f2c14e':'#4f78c4')+'"></div></div><small>Награда: '+(a[5]?a[5]+' 🪙 ':'')+(a[6]?a[6]+' 💎':'')+'</small>'+(ok?'<div class="oa"><button data-t="'+(cur?'':a[0])+'">'+(cur?'Снять титул':'Надеть титул')+'</button></div>':'')+'</div>'}).join('');
-  const cur=ACH.find(a=>a[0]==ach.t),w=invWin('<h2>🏆 Достижения</h2><p>Титул виден в рейтинге и в карточке игрока. Сейчас: <b>'+(cur?cur[1]:'не выбран')+'</b></p>'+rows);
-  w.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{w.querySelectorAll('[data-t]').forEach(x=>x.disabled=true);achSync(b.dataset.t).then(()=>achOpen())})})}
+  const st=j.st,fresh=ACH.filter(a=>ach.e.includes(a[0])&&!ach.c.includes(a[0])),rows=ACH.map(a=>{const got=ach.c.includes(a[0]),can=ach.e.includes(a[0]),v=Math.min(st[a[3]],a[4]),pc=Math.round(v/a[4]*100),cur=ach.t==a[0],num=x=>a[3]=='s'||a[3]=='k'?x.toLocaleString('ru'):x;
+   return '<div class="dt"><div class="dh"><div><b>'+(got?'🏆 ':can?'🎁 ':'🔒 ')+a[1]+'</b><span>'+a[2]+' · '+num(v)+' / '+num(a[4])+'</span></div></div><div style="height:8px;border-radius:5px;background:#17233b;margin:8px 0"><div style="height:100%;width:'+pc+'%;border-radius:5px;background:'+(got||can?'#f2c14e':'#4f78c4')+'"></div></div><small>Награда: '+achRw(a)+'</small>'+(got?'<div class="oa"><button data-t="'+(cur?'':a[0])+'">'+(cur?'Снять титул':'Надеть титул')+'</button></div>':can?'<div class="oa"><button data-g="'+a[0]+'">🎁 Получить</button></div>':'')+'</div>'}).join('');
+  const cur=ACH.find(a=>a[0]==ach.t),w=invWin('<h2>🏆 Достижения</h2><p>Сначала заберите награду, после этого можно надеть титул. Титул виден в рейтинге и в карточке игрока. Сейчас: <b>'+(cur?cur[1]:'не выбран')+'</b></p>'+(fresh.length>1?'<div class="oa"><button data-g="all">🎁 Получить всё ('+fresh.length+')</button></div>':'')+rows);
+  w.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{w.querySelectorAll('button').forEach(x=>x.disabled=true);achSync({t:b.dataset.t}).then(()=>achOpen())});
+  w.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{w.querySelectorAll('button').forEach(x=>x.disabled=true);achSync({claim:b.dataset.g}).then(()=>achOpen())})})}
 $('#acb').onclick=achOpen;
 function ctlOpen(){const row=(k,t,d)=>'<div class="dt" style="min-height:0"><b>'+t+': <span id="cv'+k+'">'+Math.round(CTL[k]*100)+'%</span></b><small>'+d+'</small><input type="range" data-c="'+k+'" min="50" max="250" step="10" value="'+Math.round(CTL[k]*100)+'" style="width:100%"></div>';
  const w=invWin('<h2>🎮 Управление</h2><p>Чем выше чувствительность, тем меньше нужно отводить палец от центра джойстика, а башня поворачивается быстрее. Хранится на этом устройстве.</p>'+row('m','Движение','Насколько быстро танк набирает полную скорость')+row('a','Прицел','Скорость поворота башни и отклик правого джойстика')+'<div class="oa"><button id="ctr">Сбросить (100%)</button></div>');
