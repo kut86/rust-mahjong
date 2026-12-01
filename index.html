@@ -71,6 +71,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .lb tr.bn td.bc{text-align:center;height:112px}
 .lb tr.bn .bav{display:flex;justify-content:center;margin:6px 0 6px}.lb tr.bn .bav .pfx{margin:0}
 .lb tr.bn .bnm{font-weight:700;font-size:1.02rem;line-height:1.2;text-shadow:0 1px 3px #000,0 0 10px rgba(0,0,0,.85)}
+.lb tr.bn.lay td{border-bottom:0;padding:3px 0}.lb tr.bn.lay td.rkw{width:48px;padding:0 4px;text-align:center;vertical-align:middle}.rkt{border-collapse:collapse;width:36px;height:36px;margin:0 auto}.rkt td.rk{width:36px;height:36px;padding:0;text-align:center;vertical-align:middle;font-weight:700;color:#fff;text-shadow:0 1px 3px #000}.lb tr.bn.lay td.bc{height:auto;padding:3px 0 3px 4px}
 .lb tr.bn .bti{margin-top:4px}.lb tr.bn .bti .rl{padding:3px 11px 3px 8px;font-size:.74rem}
 .lb tr.bn .bsv{margin-top:2px;font-size:.8rem;font-weight:500;color:#e6e0d0;text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.8)}
 .lb tr.bn.pfx-pl td.rk{text-shadow:0 1px 3px #000}
@@ -414,7 +415,18 @@ function copyText(t,b){
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,old);else old();
 }
 function avAppend(host,p,sz){if(window.PFX&&PFX.has(p.f)){host.appendChild(PFX.el(p.a,p.n,p.f,sz||24));return}if(p.a&&p.a.indexOf('https://')===0){var im=document.createElement('img');im.className='av';im.src=p.a;im.alt='';host.appendChild(im)}}
-function cardRows(p,i,body,M){ // строка рейтинга Танчиков: аватар по центру, ник под ним, подложка на всю строку; результаты — в карточке игрока
+function layRow(p,i,body,M){ // плашка-картинка целиком: рамка и молнии только у номера места, аватар/ник/титул стоят в заданных админом точках
+  var pl=PFX.plateOf(p.f),isMe=me&&p.id===me.sid,r=document.createElement('tr');r.className='bn lay'+(isMe?' me':'');body.appendChild(r);
+  var kw=document.createElement('td');kw.className='rkw';var kt=document.createElement('table');kt.className='rkt';var kr=document.createElement('tr'),kd=document.createElement('td');kd.className='rk';kd.textContent=i+1;kr.appendChild(kd);kt.appendChild(kr);kw.appendChild(kt);r.appendChild(kw);
+  var nm=document.createElement('div');nm.textContent=p.n;
+  if(M&&M.v){var sv=document.createElement('small');sv.textContent=(M.vl||'')+M.v(p);nm.appendChild(sv)}
+  var td=document.createElement('td');td.className='bc';
+  td.appendChild(PFX.card(pl,{av:PFX.el(p.a,p.n,p.f||['','',''],100),name:nm,title:p.ti?PFX.chip(p.ti):null}));
+  r.appendChild(td);r.style.cursor='pointer';r.onclick=function(){openPlayer(p)};
+  PFX.row(kr,p.f,'rk');
+}
+function cardRows(p,i,body,M){
+  if(window.PFX){var pl0=PFX.plateOf(p.f);if(pl0&&PFX.useCard(pl0))return layRow(p,i,body,M)} // строка рейтинга Танчиков: аватар по центру, ник под ним, подложка на всю строку; результаты — в карточке игрока
   var isMe=me&&p.id===me.sid,r=document.createElement('tr');r.className='bn'+(isMe?' me':'');body.appendChild(r);
   var rk=document.createElement('td');rk.className='rk';rk.textContent=i+1;r.appendChild(rk);
   var td=document.createElement('td');td.className='bc';
