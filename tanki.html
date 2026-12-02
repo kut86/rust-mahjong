@@ -404,7 +404,7 @@ function checkSeason(){return fetch(API+'/api/seasons').then(r=>r.json()).then(j
  if(old!==null){if(started)return;sv=defSv();wrapCo();qPend=0;qIn=null;prt={};sent={};TKc=eff(TK());svs();$('#co').textContent=sv.co;$('#t2').textContent='Начался новый сезон: прогресс сброшен. Удачи!'}
  try{localStorage.setItem('tk-season',cur)}catch(e){}}).catch(()=>{})}
 function startRun(){runTok=null;if(!tok)return;api('/api/start',{game:'tk'}).then(j=>{runTok=j.run}).catch(()=>{})}
-function report(w,sc,fin){if(tok&&runTok){const t=TK();api('/api/tank',{run:runTok,wave:w,score:sc,bosses,cls:t.c,tn:t.n,kills:runKills,from:runFrom,fin:fin?1:0}).then(()=>achCheck(sc)).catch(()=>{})}}
+function report(w,sc,fin){if(tok&&runTok){const t=TK();api('/api/tank',{run:runTok,wave:w,score:sc,bosses,cls:t.c,tn:t.n,kills:runKills,kt:runKT,from:runFrom,fin:fin?1:0}).then(()=>achCheck(sc)).catch(()=>{})}}
 
 /* ===== Облачное сохранение (Cloudflare D1): работает после входа через Steam; без входа прогресс только в этом браузере =====
    Разделы независимы (у каждого своя версия на сервере): tanks, xp, mods, skills, ammo, waves; монеты — журнал операций. */
@@ -554,7 +554,7 @@ function selShell(k){if(RK&&RK[k]>0&&p){p.st=k;sfx(3)}}
 function hudAm(){{const b=$('#bt');if(bossT>=0){const q=Math.ceil(bossT);b.textContent='⏱ '+Math.floor(q/60)+':'+String(q%60).padStart(2,'0');b.style.color=bossT<30?'#ff6a5a':'#f2c14e'}else b.textContent=''}const T=rtot(RK),am=$('#am');am.textContent='🔸 '+T+' / '+TKc.cap;am.style.color=T<TKc.cap*.1?'#ff6a5a':'#f2c14e';document.querySelectorAll('#sh button').forEach(b=>{const k=b.dataset.k,n=RK[k];b.lastChild.textContent=n;b.classList.toggle('on',p.st==k);b.style.opacity=n>0?1:.35})}
 const penr=(pn,ar,h)=>{const roll=pn*(1+R(-PENVAR,PENVAR)),need=ar[h.z]/Math.cos(h.al);return{ok:roll>=need,f:roll/need}}; // как pens, но ещё отдаёт долю пробития
 function splash(b,e,d){P(b.x,b.y,0,0,.25,S*2.6,'g','255,170,60');for(const o of en)if(o!==e&&!o.dead&&Math.hypot(b.x-o.x,b.y-o.y)<HE_SPL*S+o.r*S){const dl=d*.5;o.hp-=dl;WS.d+=Math.min(dl,Math.max(o.hp+dl,0));dnum(o,dl);o.fl=.08;if(o.hp<=0)kill(o)}}
-function reset(){pload();TKc=eff(TK());NEC=TKc.nec||0;if(!wb)startRun();bosses=0;runKills=0;up={sp:0,hp:0,rt:0};p={x:GW/2,y:GH/2,a:-PI/2,t:-PI/2,r:TKc.r*pZ(),sp:5,hp:100,mhp:100,rate:.22,dbl:0,aim:0,sh:0,cd:0,rc:0,fl:0,tr:0,c:skX(sv.tank,psk()).c};RK=rack();p.st=RK.ap>0?'ap':RK.pc>0?'pc':RK.he>0?'he':'ap';pk=[];pause=0;rpN=0;setPause(0);$('#up').classList.add('h');applyUp();p.hp=p.mhp;p.dm=TKc.dm;al=[];mn=[];en=[];bl=[];pt=[];rg=[];wk=[];hb=[];ex=[];pz=[];ta=[];dn=[];queue=[];wx=null;WXS=1;wnd=0;score=0;bossT=-1;tmo=false;wave=selW-1;runFrom=selW;for(const t in ENM)if(wave+1>=(UNLOCK[t]||1))eload(t,etier(wave+1));over=false;waitT=-1;spawnT=0;hurt=0;paintGround();ob=[];
+function reset(){pload();TKc=eff(TK());NEC=TKc.nec||0;if(!wb)startRun();bosses=0;runKills=0;runKT={};up={sp:0,hp:0,rt:0};p={x:GW/2,y:GH/2,a:-PI/2,t:-PI/2,r:TKc.r*pZ(),sp:5,hp:100,mhp:100,rate:.22,dbl:0,aim:0,sh:0,cd:0,rc:0,fl:0,tr:0,c:skX(sv.tank,psk()).c};RK=rack();p.st=RK.ap>0?'ap':RK.pc>0?'pc':RK.he>0?'he':'ap';pk=[];pause=0;rpN=0;setPause(0);$('#up').classList.add('h');applyUp();p.hp=p.mhp;p.dm=TKc.dm;al=[];mn=[];en=[];bl=[];pt=[];rg=[];wk=[];hb=[];ex=[];pz=[];ta=[];dn=[];queue=[];wx=null;WXS=1;wnd=0;score=0;bossT=-1;tmo=false;wave=selW-1;runFrom=selW;for(const t in ENM)if(wave+1>=(UNLOCK[t]||1))eload(t,etier(wave+1));over=false;waitT=-1;spawnT=0;hurt=0;paintGround();ob=[];
  const NO=Math.round(14*OK),NS=Math.round(4*OK);for(let i=0;i<NO;i++){const st_=i<NS,w=st_?S*2:S*1.1,h=st_?S*1.2:S*1.1;let px,py,n=0;
   do{px=R(S,GW-S-w);py=R(S,GH-S-h)}while(n++<40&&(Math.hypot(px+w/2-GW/2,py+h/2-GH/2)<S*3.5||ob.some(o=>!(px>o.x+o.w+S||px+w<o.x-S||py>o.y+o.h+S||py+h<o.y-S))));
   ob.push({x:px,y:py,w,h,hp:st_?1e9:3,steel:st_})}
@@ -566,7 +566,7 @@ function moveT(e,dx,dy,dt){const r=e.r*S,px=e.x,py=e.y;e.x=C(e.x+dx*e.sp*S*dt*WX
  e.tr+=Math.hypot(e.x-px,e.y-py);if(e.tr>S*.5){e.tr=0;g.save();g.translate(e.x,e.y);g.rotate(e.a);g.fillStyle='rgba(12,15,9,.22)';g.fillRect(-r*.3,-r*.8,r*.35,r*.4);g.fillRect(-r*.3,r*.4,r*.35,r*.4);g.restore()}}
 function shoot(e,own,spread,q){let sk=null;if(e===p){sk=pickShell();if(!sk){if(!(p.nmT>0)){dtxt(p.x,p.y-p.r*S*2,'Нет снарядов!','#ff6a5a');p.nmT=1.2}return}RK[sk]--}const SH=sk?SHL(TKc,sk):null;const a=e.t+R(-spread,spread),r=e.r*S,mx=e.x+Math.cos(e.t)*r*1.3,my=e.y+Math.sin(e.t)*r*1.3,sp=own?17*S:9*S;
  const pw=e===p,W_=pw?WP.std:WA,np=own?W_.pel:1;for(let i=0;i<np;i++){const aa=own?e.t+R(-W_.spr,W_.spr):a,vm=own?W_.v:(e.vk||1);for(const o of pw&&p.dbl>0?[-.28,.28]:[0])bl.push({x:mx-Math.sin(e.t)*o*S,y:my+Math.cos(e.t)*o*S,vx:Math.cos(aa)*sp*vm*(SH?SH.v:1),vy:Math.sin(aa)*sp*vm*(SH?SH.v:1),own,life:own?W_.life:(e.blife||1.3),dm:own?p.dm*W_.d*(SH?SH.dm:1):1,he:sk=='he',ed:own?0:e.dmg,pl:pw&&own,bs:!own&&e.type=='B',pn:own?(pw?TKc.pn*SH.pn:TKc.pn*.6):e.pen})}if(!q){e.rc=r*.35;muzzle(mx,my,e.t,own);sfx(own?0:1)}}
-function kill(e){if(!e.sm){achK++;if(e.type=='B')achB++}if(e.mini){for(const t of 'rd')pk.push({x:e.x+R(-1,1)*S,y:e.y+R(-1,1)*S,t,l:16});pk.push({x:e.x,y:e.y+S,t:'a',n:Math.round(TKc.cap*.25),l:16});dtxt(e.x,e.y-S*2,'⭐ Элита уничтожена!','#f2c14e',1)}if(!e.sm){sv.kl[TK().c]++;runKills++}const rs=e.type!='B'&&al.length<3&&Math.random()<NEC;if(rs){P(e.x,e.y,0,0,.5,S*4,'g','80,255,200');spark(e.x,e.y);al.push({ek:ekey(e),x:e.x,y:e.y,a:e.a,t:e.t,r:e.r,sp:4.2,c:e.c,hp:1,cd:.4,rc:0,fl:0,tr:0,life:18})}else{wreck(e);boom(e.x,e.y,e.type=='B'?2.8:e.type=='h'?1.7:1)}score+=e.pts;e.dead=1;WS.k++;if(e.type=='B')WS.b++;if(!e.sm){const k=rewK(),xp=Math.round(e.pts/EC.xpd*k),co=Math.round(e.pts/EC.cod*k);WS.xp+=xp;WS.co+=co;addXP(xp);sv.co+=co}svs();if(e.type=='B'){bosses++;report(wave-1,score)}if(e.sm){}else if(e.type=='R')pk.push({x:e.x,y:e.y,t:'r',l:14});else if(e.type=='B'||Math.random()<.2)pk.push({x:e.x,y:e.y,t:'rds'[R(3)|0],l:12});if(!e.sm&&(e.type=='B'||Math.random()<(rtot(RK)<TKc.cap*.25?.55:.25)))pk.push({x:e.x+R(-.6,.6)*S,y:e.y+R(-.6,.6)*S,t:'a',n:Math.round(TKc.cap*(e.type=='B'?.10:.02)),l:14})}
+function kill(e){if(!e.sm){achK++;if(e.type=='B')achB++}if(e.mini){for(const t of 'rd')pk.push({x:e.x+R(-1,1)*S,y:e.y+R(-1,1)*S,t,l:16});pk.push({x:e.x,y:e.y+S,t:'a',n:Math.round(TKc.cap*.25),l:16});dtxt(e.x,e.y-S*2,'⭐ Элита уничтожена!','#f2c14e',1)}if(!e.sm){sv.kl[TK().c]++;runKills++;if(e.type!='B'&&e.type!='W'){runKT[e.type]=(runKT[e.type]|0)+1;achT[e.type]=(achT[e.type]|0)+1}if(e.mini){runKT.e=(runKT.e|0)+1;achT.e=(achT.e|0)+1}}const rs=e.type!='B'&&al.length<3&&Math.random()<NEC;if(rs){P(e.x,e.y,0,0,.5,S*4,'g','80,255,200');spark(e.x,e.y);al.push({ek:ekey(e),x:e.x,y:e.y,a:e.a,t:e.t,r:e.r,sp:4.2,c:e.c,hp:1,cd:.4,rc:0,fl:0,tr:0,life:18})}else{wreck(e);boom(e.x,e.y,e.type=='B'?2.8:e.type=='h'?1.7:1)}score+=e.pts;e.dead=1;WS.k++;if(e.type=='B')WS.b++;if(!e.sm){const k=rewK(),xp=Math.round(e.pts/EC.xpd*k),co=Math.round(e.pts/EC.cod*k);WS.xp+=xp;WS.co+=co;addXP(xp);sv.co+=co}svs();if(e.type=='B'){bosses++;report(wave-1,score)}if(e.sm){}else if(e.type=='R')pk.push({x:e.x,y:e.y,t:'r',l:14});else if(e.type=='B'||Math.random()<.2)pk.push({x:e.x,y:e.y,t:'rds'[R(3)|0],l:12});if(!e.sm&&(e.type=='B'||Math.random()<(rtot(RK)<TKc.cap*.25?.55:.25)))pk.push({x:e.x+R(-.6,.6)*S,y:e.y+R(-.6,.6)*S,t:'a',n:Math.round(TKc.cap*(e.type=='B'?.10:.02)),l:14})}
 function vec(s,k){const dx=s.x-s.ox,dy=s.y-s.oy,h=Math.hypot(dx,dy)||1,m=Math.min(1,h*(k||1)/(S*2.2));return{x:dx/h*m,y:dy/h*m,m}}
 
 function hitP(v,quiet){p.hp-=v;p.fl=.08;hurt=.3;shake=Math.max(shake,5);vib(30);if(!quiet)dnum(p,v,'#ff6a5a','-');if(p.hp<=0)die()}
@@ -1129,37 +1129,95 @@ $('#dqb').onclick=dqOpen;
 /* ===== Достижения и титулы =====
    Условия и награды проверяет сервер (/api/tk/ach) по рекордам рейтинга; здесь только список для показа. Пороги должны совпадать с TK_ACH в worker.js.
    Игра зовёт сервер только когда по оценке что-то могло открыться (после боя) и при открытии экрана. */
-const ACH=[['w10','Новобранец','Дойти до 10 волны','w',10,200,0,{repair:2}],
- ['w25','Ветеран','Дойти до 25 волны','w',25,500,5,{repair:3,aim:1}],
- ['w50','Танкист-ас','Дойти до 50 волны','w',50,1500,15,{repair:5,aim:2,chest:1}],
- ['w100','Легенда','Дойти до 100 волны','w',100,5000,50,{repair:10,aim:5,chest:3,key:2}],
- ['b1','Охотник на боссов','Убить босса','b',1,300,0,{shield:2,repair:1}],
- ['b10','Истребитель','Убить 10 боссов','b',10,1000,10,{aim:2,key:1,chest:1}],
- ['b50','Гроза командиров','Убить 50 боссов','b',50,3000,30,{aim:4,key:3,chest:2}],
+const ACH=[['w5','Первый бой','Дойти до 5 волны','w',5,100,0,{repair:1}],
+ ['xs100','Сбиватель','Уничтожить 100 врагов типа «Лёгкий быстрый»','xs',100,100,0,{repair:1}],
+ ['xQ50','Тушитель','Уничтожить 50 врагов типа «Очередник»','xQ',50,100,0,{repair:1}],
+ ['xn50','Ломатель','Уничтожить 50 врагов типа «Средний»','xn',50,100,0,{repair:1}],
+ ['w10','Новобранец','Дойти до 10 волны','w',10,200,0,{repair:2}],
  ['k100','Боец','Уничтожить 100 танков','k',100,200,0,{repair:1}],
+ ['w15','Закалённый','Дойти до 15 волны','w',15,250,0,{repair:2,shield:1}],
+ ['s100k','Разгон','Набрать 100 000 очков за бой','s',100000,250,0,{repair:2,shield:1}],
+ ['xM25','Сапёр','Уничтожить 25 врагов типа «Минёр»','xM',25,250,0,{repair:2,shield:1}],
+ ['xh25','Крушитель','Уничтожить 25 врагов типа «Тяжёлый»','xh',25,250,0,{repair:2,shield:1}],
+ ['xK25','Перехватчик','Уничтожить 25 врагов типа «Камикадзе»','xK',25,250,0,{repair:2,shield:1}],
+ ['xZ10','Контрснайпер','Уничтожить 10 врагов типа «Снайпер»','xZ',10,250,0,{repair:2,shield:1}],
+ ['xR10','Срыв ремонта','Уничтожить 10 врагов типа «Ремонтник»','xR',10,250,0,{repair:2,shield:1}],
+ ['xe1','Первая элита','Уничтожить элитного врага (мини-босса)','xe',1,250,0,{repair:2,shield:1}],
+ ['b1','Охотник на боссов','Убить босса','b',1,300,0,{shield:2,repair:1}],
+ ['w20','Прорыв','Дойти до 20 волны','w',20,500,3,{repair:2,aim:1}],
+ ['k500','Рубака','Уничтожить 500 танков','k',500,500,3,{repair:2,aim:1}],
+ ['m10','Три в одном','Дойти до 10 волны на лёгком, среднем и тяжёлом классах','m',10,500,3,{repair:2,aim:1}],
+ ['xs500','Гроза быстрых','Уничтожить 500 врагов типа «Лёгкий быстрый»','xs',500,500,3,{repair:2,aim:1}],
+ ['xQ250','Огнеборец','Уничтожить 250 врагов типа «Очередник»','xQ',250,500,3,{repair:2,aim:1}],
+ ['xn250','Бронебой','Уничтожить 250 врагов типа «Средний»','xn',250,500,3,{repair:2,aim:1}],
+ ['w25','Ветеран','Дойти до 25 волны','w',25,500,5,{repair:3,aim:1}],
+ ['w30','Стойкий','Дойти до 30 волны','w',30,900,6,{shield:2,aim:1,dbl:1}],
+ ['s500k','Лихач','Набрать 500 000 очков за бой','s',500000,900,6,{shield:2,aim:1,dbl:1}],
+ ['xM100','Разминирование','Уничтожить 100 врагов типа «Минёр»','xM',100,900,6,{shield:2,aim:1,dbl:1}],
+ ['xh100','Танколом','Уничтожить 100 врагов типа «Тяжёлый»','xh',100,900,6,{shield:2,aim:1,dbl:1}],
+ ['xK100','Антикамикадзе','Уничтожить 100 врагов типа «Камикадзе»','xK',100,900,6,{shield:2,aim:1,dbl:1}],
+ ['xZ50','Меткий ответ','Уничтожить 50 врагов типа «Снайпер»','xZ',50,900,6,{shield:2,aim:1,dbl:1}],
+ ['xR50','Нет медика','Уничтожить 50 врагов типа «Ремонтник»','xR',50,900,6,{shield:2,aim:1,dbl:1}],
+ ['xe10','Охотник за элитой','Уничтожить 10 элитных врагов (мини-боссов)','xe',10,900,6,{shield:2,aim:1,dbl:1}],
+ ['b10','Истребитель','Убить 10 боссов','b',10,1000,10,{aim:2,key:1,chest:1}],
  ['k1000','Громила','Уничтожить 1000 танков','k',1000,1000,10,{shield:3,salvo:3,chest:1}],
- ['k10000','Неудержимый','Уничтожить 10000 танков','k',10000,5000,40,{dbl:5,aim:3,key:2,chest:2}],
+ ['w40','Несгибаемый','Дойти до 40 волны','w',40,1500,12,{salvo:2,aim:2,key:1}],
+ ['b25','Укротитель боссов','Убить 25 боссов','b',25,1500,12,{salvo:2,aim:2,key:1}],
+ ['k2500','Карающий','Уничтожить 2500 танков','k',2500,1500,12,{salvo:2,aim:2,key:1}],
+ ['xs2000','Неуловимый','Уничтожить 2000 врагов типа «Лёгкий быстрый»','xs',2000,1500,12,{salvo:2,aim:2,key:1}],
+ ['xQ1000','Гроза очередников','Уничтожить 1000 врагов типа «Очередник»','xQ',1000,1500,12,{salvo:2,aim:2,key:1}],
+ ['xn1000','Гроза средних','Уничтожить 1000 врагов типа «Средний»','xn',1000,1500,12,{salvo:2,aim:2,key:1}],
+ ['w50','Танкист-ас','Дойти до 50 волны','w',50,1500,15,{repair:5,aim:2,chest:1}],
+ ['s1m','Миллионер','Набрать 1 000 000 очков за бой','s',1000000,1500,15,{salvo:5,dbl:3,aim:2,chest:1}],
  ['m25','Универсал','Дойти до 25 волны на лёгком, среднем и тяжёлом классах','m',25,2000,20,{repair:3,aim:2,key:1,chest:2}],
- ['s1m','Миллионер','Набрать 1 000 000 очков за бой','s',1000000,1500,15,{salvo:5,dbl:3,aim:2,chest:1}]];
-let ach={c:[],e:[],t:'',st:null},achK=0,achB=0,achFly=false;
+ ['w60','Железный','Дойти до 60 волны','w',60,2500,20,{dbl:3,aim:2,chest:1,key:1}],
+ ['k5000','Каток','Уничтожить 5000 танков','k',5000,2500,20,{dbl:3,aim:2,chest:1,key:1}],
+ ['s2m','Мультимиллионер','Набрать 2 000 000 очков за бой','s',2000000,2500,20,{dbl:3,aim:2,chest:1,key:1}],
+ ['xM400','Король сапёров','Уничтожить 400 врагов типа «Минёр»','xM',400,2500,20,{dbl:3,aim:2,chest:1,key:1}],
+ ['xh400','Гроза тяжёлых','Уничтожить 400 врагов типа «Тяжёлый»','xh',400,2500,20,{dbl:3,aim:2,chest:1,key:1}],
+ ['xK400','Громоотвод','Уничтожить 400 врагов типа «Камикадзе»','xK',400,2500,20,{dbl:3,aim:2,chest:1,key:1}],
+ ['xZ200','Мастер контрснайпера','Уничтожить 200 врагов типа «Снайпер»','xZ',200,2500,20,{dbl:3,aim:2,chest:1,key:1}],
+ ['xR150','Чистильщик','Уничтожить 150 врагов типа «Ремонтник»','xR',150,2500,20,{dbl:3,aim:2,chest:1,key:1}],
+ ['xe50','Гроза элиты','Уничтожить 50 элитных врагов (мини-боссов)','xe',50,2500,20,{dbl:3,aim:2,chest:1,key:1}],
+ ['b50','Гроза командиров','Убить 50 боссов','b',50,3000,30,{aim:4,key:3,chest:2}],
+ ['w75','Бессмертный','Дойти до 75 волны','w',75,4000,35,{aim:3,chest:2,key:2,repair:5}],
+ ['w90','Покоритель','Дойти до 90 волны','w',90,4000,35,{aim:3,chest:2,key:2,repair:5}],
+ ['b100','Погибель боссов','Убить 100 боссов','b',100,4000,35,{aim:3,chest:2,key:2,repair:5}],
+ ['xe200','Убийца элит','Уничтожить 200 элитных врагов (мини-боссов)','xe',200,4000,35,{aim:3,chest:2,key:2,repair:5}],
+ ['k10000','Неудержимый','Уничтожить 10000 танков','k',10000,5000,40,{dbl:5,aim:3,key:2,chest:2}],
+ ['w100','Легенда','Дойти до 100 волны','w',100,5000,50,{repair:10,aim:5,chest:3,key:2}],
+ ['b250','Владыка боссов','Убить 250 боссов','b',250,6000,50,{aim:5,chest:3,key:3,repair:8}],
+ ['k25000','Армагеддон','Уничтожить 25000 танков','k',25000,6000,50,{aim:5,chest:3,key:3,repair:8}],
+ ['s5m','Магнат','Набрать 5 000 000 очков за бой','s',5000000,6000,50,{aim:5,chest:3,key:3,repair:8}],
+ ['m50','Абсолютный','Дойти до 50 волны на лёгком, среднем и тяжёлом классах','m',50,6000,50,{aim:5,chest:3,key:3,repair:8}]];
+let ach={c:[],e:[],t:'',st:null},achK=0,achB=0,achFly=false,achT={},runKT={};
 const AIC={repair:'🔧',aim:'🎯',chest:'📦',key:'🔑',shield:'🛡',salvo:'💥',dbl:'⚡'};
 const achRw=a=>[a[5]?a[5]+' 🪙':'',a[6]?a[6]+' 💎':'',...Object.keys(a[7]).map(k=>AIC[k]+a[7][k])].filter(Boolean).join(' · ');
 function achToast(t){let e=$('#atst');if(!e){e=document.createElement('div');e.id='atst';document.body.appendChild(e)}e.textContent=t;e.classList.add('s');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('s'),4200)}
 function achLabel(){const b=$('#acb');if(!b)return;const n=ach.e.filter(id=>!ach.c.includes(id)).length;b.textContent='🏆 Достижения'+(n?' · 🎁 '+n:'')}
-function achSync(body){if(!tok||achFly)return Promise.resolve();achFly=true;return api('/api/tk/ach',body||{}).then(j=>{achFly=false;const old=ach.e,had=!!ach.st;ach={c:j.c||[],e:j.e||[],t:j.t||'',st:j.st};achK=0;achB=0;
+let achP=null;
+function achSync(body){if(!tok)return Promise.resolve();if(achFly)return body?achP.then(()=>achSync(body)):achP;achFly=true;return achP=api('/api/tk/ach',body||{}).then(j=>{achFly=false;const old=ach.e,had=!!ach.st;ach={c:j.c||[],e:j.e||[],t:j.t||'',st:j.st};achK=0;achB=0;achT={};
   if(j.items){INV=j.items;updSb()}if(j.bal!==undefined)coFrom({bal:j.bal});
   if((j.g||[]).length)achToast('🎁 Награда получена: '+j.g.map(id=>{const a=ACH.find(q=>q[0]==id);return a?'«'+a[1]+'»':''}).join(', '));
   else{const nw=ach.e.filter(id=>!old.includes(id)&&!ach.c.includes(id));if(had&&!body)for(const id of nw){const a=ACH.find(q=>q[0]==id);if(a)achToast('🏆 Новое достижение «'+a[1]+'»! Заберите награду в меню «Достижения»')}}
   achLabel();return j}).catch(()=>{achFly=false;return null})}
-function achCheck(sc){if(!tok)return;const st=ach.st;if(!st){achSync();return}const mw=sv.mw||{},ws=[mw.l|0,mw.m|0,mw.h|0],est={w:Math.max(st.w,...ws),m:Math.max(st.m,Math.min(...ws)),b:st.b+achB,k:st.k+achK,s:Math.max(st.s,sc|0)};
+function achCheck(sc){if(!tok)return;const st=ach.st;if(!st){achSync();return}const mw=sv.mw||{},ws=[mw.l|0,mw.m|0,mw.h|0],est={...st,w:Math.max(st.w,...ws),m:Math.max(st.m,Math.min(...ws)),b:st.b+achB,k:st.k+achK,s:Math.max(st.s,sc|0)};for(const q in st)if(q[0]=='x')est[q]=st[q]+(achT[q.slice(1)]|0);
  if(ACH.some(a=>!ach.e.includes(a[0])&&est[a[3]]>=a[4]))achSync()}
+let achF='all';
+const ACHC=[['all','Все'],['g','🎁 Забрать'],['w','Волны'],['e','Враги'],['b','Боссы'],['s','Очки']],achCat=a=>a[3]=='w'||a[3]=='m'?'w':a[3]=='b'?'b':a[3]=='s'?'s':'e';
 function achOpen(){if(!tok)return needLogin('🏆 Достижения');
- achSync().then(j=>{if(!j){ppShow('Не получилось','Нет связи с сервером.',[['Ок']]);return}
-  const st=j.st,fresh=ACH.filter(a=>ach.e.includes(a[0])&&!ach.c.includes(a[0])),rows=ACH.map(a=>{const got=ach.c.includes(a[0]),can=ach.e.includes(a[0]),v=Math.min(st[a[3]],a[4]),pc=Math.round(v/a[4]*100),cur=ach.t==a[0],num=x=>a[3]=='s'||a[3]=='k'?x.toLocaleString('ru'):x;
+ achSync().then(j=>{if(!j){ppShow('Не получилось','Нет связи с сервером.',[['Ок']]);return}achShow(j)})}
+function achShow(j){
+  const st=j.st,fresh=ACH.filter(a=>ach.e.includes(a[0])&&!ach.c.includes(a[0])),done=ACH.filter(a=>ach.c.includes(a[0])).length;
+  if(achF=='g'&&!fresh.length)achF='all';
+  const L=ACH.filter(a=>achF=='all'||(achF=='g'?fresh.includes(a):achCat(a)==achF)),
+  rows=L.map(a=>{const got=ach.c.includes(a[0]),can=ach.e.includes(a[0]),v=Math.min(st[a[3]]|0,a[4]),pc=Math.round(v/a[4]*100),cur=ach.t==a[0],num=x=>x>=1000?x.toLocaleString('ru'):x;
    return '<div class="dt"><div class="dh"><div><b>'+(got?'🏆 ':can?'🎁 ':'🔒 ')+a[1]+'</b><span>'+a[2]+' · '+num(v)+' / '+num(a[4])+'</span></div></div><div style="height:8px;border-radius:5px;background:#17233b;margin:8px 0"><div style="height:100%;width:'+pc+'%;border-radius:5px;background:'+(got||can?'#f2c14e':'#4f78c4')+'"></div></div><small>Награда: '+achRw(a)+'</small>'+(got?'<div class="oa"><button data-t="'+(cur?'':a[0])+'">'+(cur?'Снять титул':'Надеть титул')+'</button></div>':can?'<div class="oa"><button data-g="'+a[0]+'">🎁 Получить</button></div>':'')+'</div>'}).join('');
-  const cur=ACH.find(a=>a[0]==ach.t),w=invWin('<h2>🏆 Достижения</h2><p>Сначала заберите награду, после этого можно надеть титул. Титул виден в рейтинге и в карточке игрока. Сейчас: <b>'+(cur?cur[1]:'не выбран')+'</b></p>'+(fresh.length>1?'<div class="oa"><button data-g="all">🎁 Получить всё ('+fresh.length+')</button></div>':'')+rows);
+  const cur=ACH.find(a=>a[0]==ach.t),chips='<div class="oa" style="flex-wrap:wrap;margin:6px 0">'+ACHC.filter(c=>c[0]!='g'||fresh.length).map(c=>'<button data-f="'+c[0]+'" style="flex:0 1 auto;padding:7px 11px;font-size:13px'+(c[0]==achF?';outline:2px solid #f2c14e':'')+'">'+c[1]+(c[0]=='g'?' ('+fresh.length+')':'')+'</button>').join('')+'</div>',
+  w=invWin('<h2>🏆 Достижения</h2><p>Выполнено: <b>'+done+' из '+ACH.length+'</b>. От лёгких к сложным. Сначала заберите награду, после этого можно надеть титул (он виден в рейтинге и в карточке игрока). Сейчас: <b>'+(cur?cur[1]:'не выбран')+'</b></p>'+chips+(fresh.length>1?'<div class="oa"><button data-g="all">🎁 Получить всё ('+fresh.length+')</button></div>':'')+(rows||'<p>Здесь пока пусто.</p>'));
+  w.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{achF=b.dataset.f;achShow(j)});
   w.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{w.querySelectorAll('button').forEach(x=>x.disabled=true);achSync({t:b.dataset.t}).then(()=>achOpen())});
-  w.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{w.querySelectorAll('button').forEach(x=>x.disabled=true);achSync({claim:b.dataset.g}).then(()=>achOpen())})})}
+  w.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{w.querySelectorAll('button').forEach(x=>x.disabled=true);achSync({claim:b.dataset.g}).then(()=>achOpen())})}
 $('#acb').onclick=achOpen;
 function ctlOpen(){const row=(k,t,d)=>'<div class="dt" style="min-height:0"><b>'+t+': <span id="cv'+k+'">'+Math.round(CTL[k]*100)+'%</span></b><small>'+d+'</small><input type="range" data-c="'+k+'" min="50" max="250" step="10" value="'+Math.round(CTL[k]*100)+'" style="width:100%"></div>';
  const w=invWin('<h2>🎮 Управление</h2><p>Чем выше чувствительность, тем меньше нужно отводить палец от центра джойстика, а башня поворачивается быстрее. Хранится на этом устройстве.</p>'+row('m','Движение','Насколько быстро танк набирает полную скорость')+row('a','Прицел','Скорость поворота башни и отклик правого джойстика')+'<div class="oa"><button id="ctr">Сбросить (100%)</button></div>');
