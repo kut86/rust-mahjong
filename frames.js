@@ -226,7 +226,17 @@
   var LAY = { ax: 0.5, ay: 0.4, az: 0.55, nx: 0.5, ny: 0.78, nz: 1, tx: 0.5, ty: 0.92 }, ARC = {};
   function layOf(p) { var o = {}; for (var k in LAY) { var v = p && p[k] !== undefined && p[k] !== '' && p[k] !== null ? Number(p[k]) : LAY[k]; o[k] = isFinite(v) ? v : LAY[k]; } return o; }
   function useCard(p) { return !!(p && p.img && p.lay !== false); }
-  function chip(text) { var c = document.createElement('span'); c.className = 'pfx-chip'; var i = document.createElement('i'); i.style.fontStyle = 'normal'; i.textContent = '🏅'; c.appendChild(i); c.appendChild(document.createTextNode(text)); return c; }
+  // Погон титула: код «категория + уровень» (w3, e5, b8, s2): цвет по категории, число шевронов и звезда по уровню 1–8
+  var BCOL = { w: '#4f9dff', e: '#ff6a4a', b: '#b07cff', s: '#f2c14e' };
+  function badge(code) {
+    var m = /^([webs])([1-8])$/.exec(String(code || ''));
+    if (!m) return '';
+    var col = BCOL[m[1]], lv = +m[2], n = [1, 1, 2, 2, 3, 3, 3, 3][lv - 1], g = '';
+    for (var k = 0; k < n; k++) g += '<path d="M5 ' + (10 + k * 4) + 'l5 3.4 5-3.4" fill="none" stroke="' + col + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
+    var top = lv >= 7 ? '<path d="M10 2.4l1.1 2.2 2.4.3-1.8 1.7.5 2.4L10 7.8 7.8 9l.5-2.4-1.8-1.7 2.4-.3z" fill="#f2c14e"/>' : '<circle cx="10" cy="5.6" r="1.7" fill="' + col + '"/>';
+    return '<svg class="pfx-bdg" viewBox="0 0 20 27" width="17" height="23" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex:none"><path d="M2.5 1.5h15v17l-7.5 7-7.5-7z" fill="#141c2e" stroke="' + (lv >= 8 ? '#f2c14e' : col) + '" stroke-width="' + (lv >= 8 ? 2.2 : 1.6) + '" stroke-linejoin="round"/>' + top + g + '</svg>';
+  }
+  function chip(text, tv) { var c = document.createElement('span'); c.className = 'pfx-chip'; var i = document.createElement('i'); i.style.fontStyle = 'normal'; var bg = badge(tv); if (bg) i.innerHTML = bg; else i.textContent = '🏅'; c.appendChild(i); c.appendChild(document.createTextNode(text)); return c; }
   function card(p, parts) {
     css();
     var c = document.createElement('div'), L = layOf(p), els = {};
@@ -250,7 +260,7 @@
     return c;
   }
   var AVATARS = {}; // аватары из папки img/avatar (создаются в админке)
-  window.PFX = { card: card, chip: chip, useCard: useCard, plateOf: function (f) { return PLATES[ident(f && f[2], 'bg:')] || null; }, LAY: LAY, AVATARS: AVATARS, FRAMES: FRAMES, DECOS: DECOS, PLATES: PLATES, define: define, preview: preview, el: el, row: row, has: function (f) { return !!(f && (f[0] || f[1])); },
+  window.PFX = { card: card, chip: chip, badge: badge, useCard: useCard, plateOf: function (f) { return PLATES[ident(f && f[2], 'bg:')] || null; }, LAY: LAY, AVATARS: AVATARS, FRAMES: FRAMES, DECOS: DECOS, PLATES: PLATES, define: define, preview: preview, el: el, row: row, has: function (f) { return !!(f && (f[0] || f[1])); },
     name: function (id) { var t = id && id.slice(0, 3), k = id && id.slice(3); return t === 'fr:' ? (FRAMES[k] || {}).n || id : t === 'dc:' ? (DECOS[k] || {}).n || id : t === 'bg:' ? (PLATES[k] || {}).n || id : t === 'av:' ? (AVATARS[k] || {}).n || id : id; } };
 })();
 

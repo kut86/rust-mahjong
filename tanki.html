@@ -1205,6 +1205,7 @@ function achCheck(sc){if(!tok)return;const st=ach.st;if(!st){achSync();return}co
  if(ACH.some(a=>!ach.e.includes(a[0])&&est[a[3]]>=a[4]))achSync()}
 let achF='all';
 const ACHC=[['all','Все'],['g','🎁 Забрать'],['w','Волны'],['e','Враги'],['b','Боссы'],['s','Очки']],achCat=a=>a[3]=='w'||a[3]=='m'?'w':a[3]=='b'?'b':a[3]=='s'?'s':'e';
+const achLv=a=>{const w=a[5]+a[6]*40;return w<=300?1:w<=800?2:w<=1500?3:w<=2500?4:w<=4000?5:w<=6000?6:w<=6500?7:8},achBg=a=>PFX.badge(achCat(a)+achLv(a));
 function achOpen(){if(!tok)return needLogin('🏆 Достижения');
  achSync().then(j=>{if(!j){ppShow('Не получилось','Нет связи с сервером.',[['Ок']]);return}achShow(j)})}
 function achShow(j){
@@ -1212,7 +1213,7 @@ function achShow(j){
   if(achF=='g'&&!fresh.length)achF='all';
   const L=ACH.filter(a=>achF=='all'||(achF=='g'?fresh.includes(a):achCat(a)==achF)),
   rows=L.map(a=>{const got=ach.c.includes(a[0]),can=ach.e.includes(a[0]),v=Math.min(st[a[3]]|0,a[4]),pc=Math.round(v/a[4]*100),cur=ach.t==a[0],num=x=>x>=1000?x.toLocaleString('ru'):x;
-   return '<div class="dt"><div class="dh"><div><b>'+(got?'🏆 ':can?'🎁 ':'🔒 ')+a[1]+'</b><span>'+a[2]+' · '+num(v)+' / '+num(a[4])+'</span></div></div><div style="height:8px;border-radius:5px;background:#17233b;margin:8px 0"><div style="height:100%;width:'+pc+'%;border-radius:5px;background:'+(got||can?'#f2c14e':'#4f78c4')+'"></div></div><small>Награда: '+achRw(a)+'</small>'+(got?'<div class="oa"><button data-t="'+(cur?'':a[0])+'">'+(cur?'Снять титул':'Надеть титул')+'</button></div>':can?'<div class="oa"><button data-g="'+a[0]+'">🎁 Получить</button></div>':'')+'</div>'}).join('');
+   return '<div class="dt"><div class="dh"><div><b>'+(got?'🏆 ':can?'🎁 ':'🔒 ')+'<span style="opacity:'+(got||can?1:.45)+'">'+achBg(a)+'</span> '+a[1]+'</b><span>'+a[2]+' · '+num(v)+' / '+num(a[4])+'</span></div></div><div style="height:8px;border-radius:5px;background:#17233b;margin:8px 0"><div style="height:100%;width:'+pc+'%;border-radius:5px;background:'+(got||can?'#f2c14e':'#4f78c4')+'"></div></div><small>Награда: '+achRw(a)+'</small>'+(got?'<div class="oa"><button data-t="'+(cur?'':a[0])+'">'+(cur?'Снять титул':'Надеть титул')+'</button></div>':can?'<div class="oa"><button data-g="'+a[0]+'">🎁 Получить</button></div>':'')+'</div>'}).join('');
   const cur=ACH.find(a=>a[0]==ach.t),chips='<div class="oa" style="flex-wrap:wrap;margin:6px 0">'+ACHC.filter(c=>c[0]!='g'||fresh.length).map(c=>'<button data-f="'+c[0]+'" style="flex:0 1 auto;padding:7px 11px;font-size:13px'+(c[0]==achF?';outline:2px solid #f2c14e':'')+'">'+c[1]+(c[0]=='g'?' ('+fresh.length+')':'')+'</button>').join('')+'</div>',
   w=invWin('<h2>🏆 Достижения</h2><p>Выполнено: <b>'+done+' из '+ACH.length+'</b>. От лёгких к сложным. Сначала заберите награду, после этого можно надеть титул (он виден в рейтинге и в карточке игрока). Сейчас: <b>'+(cur?cur[1]:'не выбран')+'</b></p>'+chips+(fresh.length>1?'<div class="oa"><button data-g="all">🎁 Получить всё ('+fresh.length+')</button></div>':'')+(rows||'<p>Здесь пока пусто.</p>'));
   w.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{achF=b.dataset.f;achShow(j)});
