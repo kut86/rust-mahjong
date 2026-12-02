@@ -212,12 +212,13 @@
   function define(map) {
     for (var id in map) {
       var t = id.slice(0, 3), k = id.slice(3), v = map[id], o = {}; for (var p in v.d) o[p] = v.d[p]; o.n = v.n; if (!o.colors || !o.colors.length) o.colors = ['#4fc3ff', '#b07cff', '#ff5fd2', '#ffd24a'];
-      if (t === 'fr:') FRAMES[k] = o; else if (t === 'dc:') DECOS[k] = o; else if (t === 'bg:') PLATES[k] = o; else if (t === 'av:') AVATARS[k] = o;
+      if (t === 'fr:') FRAMES[k] = o; else if (t === 'dc:') DECOS[k] = o; else if (t === 'bg:') PLATES[k] = o; else if (t === 'av:') AVATARS[k] = o; else if (t === 'sg:') BADGES[k] = o;
     }
   }
   /* PFX.preview(kind, d, size) — пробный показ ещё не сохранённого украшения: kind 'fr' | 'dc' | 'bg'. Для 'bg' вернёт строку таблицы. */
   function preview(kind, d, size) {
     define({ [kind + ':__pv']: { n: '…', d: d } });
+    if (kind === 'sg') { var w = document.createElement('div'); w.style.cssText = 'display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap'; w.innerHTML = badge('sg:__pv', 64) + badge('sg:__pv', 34) + badge('sg:__pv', 19); w.appendChild(chip('Название титула', 'sg:__pv')); return w; }
     if (kind === 'av') { var im = document.createElement('img'); im.src = d.img || ''; im.alt = ''; im.style.cssText = 'width:' + (size || 64) + 'px;height:' + (size || 64) + 'px;border-radius:50%;object-fit:cover;border:2px solid var(--rust,#c4511f)'; return im; }
     if (kind === 'bg') { var t = document.createElement('table'), tr = document.createElement('tr'), td = document.createElement('td'); t.style.cssText = 'width:100%;border-collapse:collapse'; td.style.cssText = 'height:56px;padding:0 12px;text-align:left'; td.appendChild(el('', 'A', ['', '', ''], 32)); td.appendChild(document.createTextNode('Ник игрока')); tr.appendChild(td); t.appendChild(tr); row(tr, ['', '', 'bg:__pv'], 1); return t; }
     return el('', 'A', [kind === 'fr' ? 'fr:__pv' : '', kind === 'dc' ? 'dc:__pv' : '', ''], size || 64);
@@ -227,14 +228,35 @@
   function layOf(p) { var o = {}; for (var k in LAY) { var v = p && p[k] !== undefined && p[k] !== '' && p[k] !== null ? Number(p[k]) : LAY[k]; o[k] = isFinite(v) ? v : LAY[k]; } return o; }
   function useCard(p) { return !!(p && p.img && p.lay !== false); }
   // Погон титула: код «категория + уровень» (w3, e5, b8, s2): цвет по категории, число шевронов и звезда по уровню 1–8
-  var BCOL = { w: '#4f9dff', e: '#ff6a4a', b: '#b07cff', s: '#f2c14e' };
-  function badge(code) {
-    var m = /^([webs])([1-8])$/.exec(String(code || ''));
+  var BCOL = { w: '#4f9dff', e: '#ff6a4a', b: '#b07cff', s: '#f2c14e' }, BADGES = {};
+  var SG = { shape: 'strap', bg: '#141c2e', ln: '#4f9dff', ch: '#4f9dff', st: '#f2c14e', cn: 2, w: 1.9, gap: 4, top: 'dot', lw: 1.6, glow: false };
+  var SGSHAPE = { strap: 'M2.5 1.5h15v17l-7.5 7-7.5-7z', plate: 'M3 2.5h14a1.5 1.5 0 0 1 1.5 1.5v19a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 23V4A1.5 1.5 0 0 1 3 2.5z', rhomb: 'M10 1.5l8.5 12-8.5 12-8.5-12z', medal: 'M10 4.5a9 9 0 1 1 0 18 9 9 0 0 1 0-18z', ribbon: 'M2.5 1.5h15v24l-7.5-5-7.5 5z' };
+  var SGTOP = { star: 'M10 -3.4l1.1 2.2 2.4.3-1.8 1.7.5 2.4L10 1.8 7.8 3l.5-2.4-1.8-1.7 2.4-.3z', crown: 'M6.2 2.4l.9-5 2.9 2.6 2.9-2.6.9 5z' };
+  /* Параметры погона → SVG. p: shape strap|plate|rhomb|medal|ribbon, bg/ln/ch/st — цвета, cn — число шевронов (0–5), w — толщина, gap — шаг, top dot|star|crown|laurel|none, lw — окантовка, glow */
+  function sgSvg(q, h) {
+    var p = {}, k; for (k in SG) p[k] = q && q[k] !== undefined && q[k] !== '' && q[k] !== null ? q[k] : SG[k];
+    if (!SGSHAPE[p.shape]) p.shape = 'strap';
+    h = h || 23;
+    var n = Math.max(0, Math.min(5, Math.round(+p.cn))), gap = +p.gap || 4, hasTop = p.top !== 'none', narrow = p.shape === 'rhomb' || p.shape === 'medal';
+    var cy = p.shape === 'strap' || p.shape === 'ribbon' ? 13.5 : 13.5, topY = narrow ? 9 : 5.6;
+    var avail = { strap: 13.5, ribbon: 14.5, plate: 18, rhomb: 10.5, medal: 12 }[p.shape] - (hasTop ? 2.2 : 0), hw = narrow ? 3.6 : 5, dp = hw * 0.68;
+    if (n > 1 && (n - 1) * gap + dp > avail) gap = Math.max(1.2 * p.w, (avail - dp) / (n - 1)); /* шевроны не вылезают за форму */
+    var blk = (n - 1) * gap + dp, y0 = cy - blk / 2 + (hasTop ? (narrow ? 2 : 1.6) : 0.4), g = '', t = '';
+    for (k = 0; k < n; k++) g += '<path d="M' + (10 - hw) + ' ' + (Math.round((y0 + k * gap) * 100) / 100) + 'l' + hw + ' ' + dp + ' ' + hw + '-' + dp + '" fill="none" stroke="' + p.ch + '" stroke-width="' + p.w + '" stroke-linecap="round" stroke-linejoin="round"/>';
+    if (p.top === 'dot') t = '<circle cx="10" cy="' + topY + '" r="1.7" fill="' + p.st + '"/>';
+    else if (p.top === 'star' || p.top === 'crown') t = '<path transform="translate(0 ' + (topY + 1) + ')" d="' + SGTOP[p.top] + '" fill="' + p.st + '"/>';
+    else if (p.top === 'laurel') t = '<path d="M6.2 ' + (topY + 2.6) + 'c-2-1.2-2.4-3.8-1.6-5.6M13.8 ' + (topY + 2.6) + 'c2-1.2 2.4-3.8 1.6-5.6" fill="none" stroke="' + p.st + '" stroke-width="1.5" stroke-linecap="round"/><circle cx="10" cy="' + topY + '" r="1.3" fill="' + p.st + '"/>';
+    return '<svg class="pfx-bdg" viewBox="0 0 20 27" width="' + Math.round(h * 17 / 23 * 10) / 10 + '" height="' + h + '" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex:none' + (p.glow ? ';filter:drop-shadow(0 0 2.5px ' + p.ln + ')' : '') + '"><path d="' + SGSHAPE[p.shape] + '" fill="' + p.bg + '" stroke="' + p.ln + '" stroke-width="' + p.lw + '" stroke-linejoin="round"/>' + t + g + '</svg>';
+  }
+  /* Погон по коду титула. Код «w3» (категория + уровень 1–8) рисуется по умолчанию, но стиль, созданный в админке с таким же кодом, его заменяет; «sg:имя» — стиль по имени */
+  function badge(code, h) {
+    code = String(code || '');
+    var st = code.indexOf('sg:') === 0 ? BADGES[code.slice(3)] : BADGES[code];
+    if (st) return sgSvg(st, h);
+    var m = /^([webs])([1-8])$/.exec(code);
     if (!m) return '';
-    var col = BCOL[m[1]], lv = +m[2], n = [1, 1, 2, 2, 3, 3, 3, 3][lv - 1], g = '';
-    for (var k = 0; k < n; k++) g += '<path d="M5 ' + (10 + k * 4) + 'l5 3.4 5-3.4" fill="none" stroke="' + col + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
-    var top = lv >= 7 ? '<path d="M10 2.4l1.1 2.2 2.4.3-1.8 1.7.5 2.4L10 7.8 7.8 9l.5-2.4-1.8-1.7 2.4-.3z" fill="#f2c14e"/>' : '<circle cx="10" cy="5.6" r="1.7" fill="' + col + '"/>';
-    return '<svg class="pfx-bdg" viewBox="0 0 20 27" width="17" height="23" aria-hidden="true" style="display:inline-block;vertical-align:middle;flex:none"><path d="M2.5 1.5h15v17l-7.5 7-7.5-7z" fill="#141c2e" stroke="' + (lv >= 8 ? '#f2c14e' : col) + '" stroke-width="' + (lv >= 8 ? 2.2 : 1.6) + '" stroke-linejoin="round"/>' + top + g + '</svg>';
+    var col = BCOL[m[1]], lv = +m[2];
+    return sgSvg({ ln: lv >= 8 ? '#f2c14e' : col, lw: lv >= 8 ? 2.2 : 1.6, ch: col, st: lv >= 7 ? '#f2c14e' : col, cn: [1, 1, 2, 2, 3, 3, 3, 3][lv - 1], top: lv >= 7 ? 'star' : 'dot' }, h);
   }
   function chip(text, tv) { var c = document.createElement('span'); c.className = 'pfx-chip'; var i = document.createElement('i'); i.style.fontStyle = 'normal'; var bg = badge(tv); if (bg) i.innerHTML = bg; else i.textContent = '🏅'; c.appendChild(i); c.appendChild(document.createTextNode(text)); return c; }
   function card(p, parts) {
@@ -260,7 +282,7 @@
     return c;
   }
   var AVATARS = {}; // аватары из папки img/avatar (создаются в админке)
-  window.PFX = { card: card, chip: chip, badge: badge, useCard: useCard, plateOf: function (f) { return PLATES[ident(f && f[2], 'bg:')] || null; }, LAY: LAY, AVATARS: AVATARS, FRAMES: FRAMES, DECOS: DECOS, PLATES: PLATES, define: define, preview: preview, el: el, row: row, has: function (f) { return !!(f && (f[0] || f[1])); },
+  window.PFX = { card: card, chip: chip, badge: badge, BADGES: BADGES, useCard: useCard, plateOf: function (f) { return PLATES[ident(f && f[2], 'bg:')] || null; }, LAY: LAY, AVATARS: AVATARS, FRAMES: FRAMES, DECOS: DECOS, PLATES: PLATES, define: define, preview: preview, el: el, row: row, has: function (f) { return !!(f && (f[0] || f[1])); },
     name: function (id) { var t = id && id.slice(0, 3), k = id && id.slice(3); return t === 'fr:' ? (FRAMES[k] || {}).n || id : t === 'dc:' ? (DECOS[k] || {}).n || id : t === 'bg:' ? (PLATES[k] || {}).n || id : t === 'av:' ? (AVATARS[k] || {}).n || id : id; } };
 })();
 
