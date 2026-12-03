@@ -185,7 +185,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 <script src="frames.js"></script>
 <script>
 // Адрес вашего сервера (Cloudflare Worker)
-var API='https://rust-mahjong-api.rust-pve.workers.dev';
+var API=location.hostname.indexOf('pinachet164')>=0?'https://rust-mahjong-api.pinachet164.workers.dev':'https://rust-mahjong-api.rust-pve.workers.dev';
 try{fetch('config.json',{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(c){if(!c||!c.cos)throw 0;return{defs:c.cos}}).catch(function(){return fetch(API+'/api/cosdefs').then(function(r){return r.json()})}).then(function(j){if(window.PFX&&j&&j.defs)PFX.define(j.defs)}).catch(function(){})}catch(e){} // украшения, созданные в админке
 var $=function(i){return document.getElementById(i)};
 

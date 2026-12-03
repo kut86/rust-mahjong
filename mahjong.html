@@ -116,7 +116,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 <script>
 // ====== НАСТРОЙКИ ======
 // Адрес вашего сервера (Cloudflare Worker), см. README.md
-var API='https://rust-mahjong-api.rust-pve.workers.dev';
+var API=location.hostname.indexOf('pinachet164')>=0?'https://rust-mahjong-api.pinachet164.workers.dev':'https://rust-mahjong-api.rust-pve.workers.dev';
 
 // На каких уровнях показывать промокод. Номера уровней через запятую, например [3] или [2,4,5].
 // Пустой список [] — промокодов нет совсем.
