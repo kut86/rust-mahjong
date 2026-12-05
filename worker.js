@@ -323,6 +323,25 @@ async function grantBeta(env, acc) {
   } catch (e) { return 'err'; }
 }
 // Роли игрока на Discord-сервере (через бота) для карточки игрока. Кэш: названия ролей 10 мин, роли игрока 5 мин
+const dcRawCache = new Map(); // роли участника для уровня доступа (отдельно от dcRoleCache: тот отфильтрован DISCORD_ROLES_SHOW)
+const dcRoleIds = (env) => String(env.DISCORD_ADMIN_ROLE || '').split(',').map((x) => x.trim()).filter(Boolean);
+async function dcRawRoles(env, acc) { // все роли участника на сервере; null — узнать не удалось
+  if (!env.DISCORD_BOT_TOKEN || !env.DISCORD_GUILD_ID || !env.DB) return null;
+  try {
+    const did = (await accLinks(env, acc)).discord;
+    if (!did) return [];
+    const hit = dcRawCache.get(did);
+    if (hit && Date.now() - hit.t < 300000) return hit.v;
+    let v = null;
+    const m = await dcApi(env, 'GET', '/guilds/' + env.DISCORD_GUILD_ID + '/members/' + did);
+    if (m.status === 404) v = []; // не на сервере — ролей нет
+    else if (m.ok) v = ((await m.json()).roles || []).map(String);
+    if (!v) { dcRawCache.set(did, { t: Date.now() - 240000, v: null }); return null; } // Discord не ответил: повторим позже, админа молча не понижаем
+    dcRawCache.set(did, { t: Date.now(), v });
+    if (dcRawCache.size > 500) dcRawCache.clear();
+    return v;
+  } catch (e) { return null; }
+}
 const dcRoleCache = new Map();
 let dcRoleDefs = null, dcRoleDefsAt = 0;
 async function dcRoles(env, acc) { // у результата fail = true, если узнать роли не удалось (тогда ничего отнимать нельзя)
@@ -1262,10 +1281,11 @@ async function adminAuth(req, env, json) {
   if (!env.DB) return { err: json({ error: 'no_db' }, 503) };
   const bm = (await banMap(env))[s.sid]; // забаненный админ теряет панель, даже если он в BOSS_ADMIN_IDS
   if (bm) return { err: json({ error: 'banned', until: bm.until, reason: bm.reason }, 403) };
-  if (!(await nickIsAdmin(env, s.sid))) return { err: json({ error: 'forbidden' }, 403) };
+  const lvl = await adminLevel(env, s.sid);
+  if (!lvl) return { err: json({ error: 'forbidden' }, 403) };
   let body = {};
   try { body = await req.json(); } catch (e) { /* пусто */ }
-  return { s, body };
+  return { s, lvl, body };
 }
 async function apiAdminMe(req, env, json) {
   const a = await adminAuth(req, env, json);
@@ -2678,7 +2698,7 @@ async function apiPlayer(req, url, env, json) {
     const defs = await cosDefs(env), byDc = {}, used = new Set();
     for (const k of Object.keys(defs)) if (k.startsWith('rl:') && defs[k].d && defs[k].d.dcid) byDc[defs[k].d.dcid] = k;
     const look = (k) => ({ n: String(defs[k].n).slice(0, 30), c: defs[k].d.color || '#99aab5', i: defs[k].d.icon || '' });
-    if (await nickIsAdmin(env, id)) roles.push({ n: 'Администратор', c: '#e0a030', i: '🛡️' });
+    if ((await adminLevel(env, id)) > 0) roles.push({ n: 'Администратор', c: '#e0a030', i: '🛡️' });
     const beta = byDc[env.DISCORD_ROLE_BETA];
     if (beta) { // бета-тестеры: роль оформлена в админке — показываем её (Discord-роль или запись в базе)
       if (await env.DB.prepare('SELECT 1 AS x FROM dc_beta WHERE acc = ?1').bind(id).first()) { roles.push(look(beta)); used.add(beta); }
@@ -2705,6 +2725,18 @@ async function nickIsAdmin(env, sid) { // аккаунт из BOSS_ADMIN_IDS (п
     const rows = (await env.DB.prepare('SELECT subj FROM acc_ident WHERE acc = ?1').bind(sid).all()).results || [];
     return rows.some((r) => ids.includes(String(r.subj)));
   } catch (e) { return false; }
+}
+// ===== Уровни доступа =====
+// 2 — главный админ: только аккаунты и входы из BOSS_ADMIN_IDS; его нельзя забанить никому, в том числе ему самому.
+// 1 — админ: Discord-роль DISCORD_ADMIN_ROLE (панель, /выдать, /боссадмин). Права «Администратор»/«Управление сервером» дают этот же уровень только при DISCORD_TRUST_SERVER_ADMINS=1.
+// 0 — обычный игрок.
+// Если Discord недоступен, уровень 1 не подтверждается (закрыто, а не открыто): панель остаётся только у главного админа.
+async function adminLevel(env, sid) {
+  if (await nickIsAdmin(env, sid)) return 2;
+  const ids = dcRoleIds(env);
+  if (!ids.length) return 0;
+  const roles = await dcRawRoles(env, sid);
+  return roles && roles.some((r) => ids.includes(r)) ? 1 : 0;
 }
 async function apiNick(req, env, json) {
   const a = await invAuth(req, env, json);
@@ -3003,10 +3035,10 @@ async function cmdBoss(env) {
   }] };
 }
 async function cmdGive(env, p) {
-  if (!dcIsAdmin(p, env)) return { content: 'Эта команда только для администраторов.' };
+  const g = await dcAdminGate(env, p);
+  if (g.err) return { content: g.err };
   const o = {};
   for (const x of p.data.options || []) o[x.name] = x.value;
-  if (!env.DB) return { content: 'База данных недоступна.' };
   const acc = await accOf(env, 'discord', String(o['игрок']));
   if (!acc) return { content: 'Этот игрок ещё не входил в игру через Discord (кнопка на сайте).' };
   const r = await invGive(env, acc, String(o['предмет']), Number(o['количество']));
@@ -3017,14 +3049,28 @@ async function cmdGive(env, p) {
 // Права на сервере Discord (ADMINISTRATOR 8, MANAGE_GUILD 32) считаются админскими только при DISCORD_TRUST_SERVER_ADMINS=1:
 // иначе /выдать и /боссадмин доступны ровно тем, кто перечислен в BOSS_ADMIN_IDS, и «Управление сервером» не даёт кристаллов.
 const dcTrustAdmins = (env) => /^(1|true|on|yes)$/i.test(String(env.DISCORD_TRUST_SERVER_ADMINS || '').trim());
-function dcIsAdmin(p, env) {
+async function dcLevel(env, p) { // уровень в слэш-командах: роли участника Discord приходят в самой интеракции
   const uid = (p.member && p.member.user && p.member.user.id) || (p.user && p.user.id) || '';
-  if (uid && String(env.BOSS_ADMIN_IDS || '').split(',').map((x) => x.trim()).filter(Boolean).includes(uid)) return true;
-  if (!dcTrustAdmins(env)) return false; // по умолчанию — только список админов
-  try { const pm = BigInt((p.member && p.member.permissions) || '0'); return (pm & 8n) !== 0n || (pm & 32n) !== 0n; } catch (e) { return false; }
+  const ids = String(env.BOSS_ADMIN_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (uid && ids.includes(uid)) return 2;
+  if (uid && env.DB) { const acc = await accOf(env, 'discord', uid); if (acc && await nickIsAdmin(env, acc)) return 2; } // в списке номер аккаунта, а не Discord
+  const rid = dcRoleIds(env);
+  if (rid.length && p.member && Array.isArray(p.member.roles) && p.member.roles.some((r) => rid.includes(String(r)))) return 1;
+  if (dcTrustAdmins(env)) { try { const pm = BigInt((p.member && p.member.permissions) || '0'); if ((pm & 8n) !== 0n || (pm & 32n) !== 0n) return 1; } catch (e) { /* не число */ } }
+  return 0;
+}
+// Общий вход админских команд бота: уровень и бан. Забаненный админ теряет /выдать и /боссадмин так же, как панель.
+async function dcAdminGate(env, p) {
+  if (!(await dcLevel(env, p))) return { err: 'Эта команда только для администраторов.' };
+  if (!env.DB) return { err: 'База данных недоступна.' };
+  const uid = (p.member && p.member.user && p.member.user.id) || (p.user && p.user.id) || '';
+  const acc = uid ? await accOf(env, 'discord', uid) : null, bm = acc ? (await banMap(env))[acc] : null;
+  if (bm) return { err: 'Аккаунт забанен' + (bm.until ? ' до <t:' + tsOf(bm.until) + ':f>' : '') + (bm.reason ? ': ' + esc(bm.reason) : '') + '. Команды администратора недоступны.' };
+  return { acc };
 }
 async function cmdBossAdmin(env, p) {
-  if (!dcIsAdmin(p, env)) return { content: 'Эта команда только для администраторов.' };
+  const g = await dcAdminGate(env, p);
+  if (g.err) return { content: g.err };
   const o = {};
   for (const x of p.data.options || []) o[x.name] = x.value;
   const act = o['действие'];
@@ -3249,12 +3295,14 @@ async function apiAdminSup(req, env, json) {
     for (const q of (await env.DB.prepare('SELECT k, v FROM tk_part WHERE sid = ?1').bind(sidp).all()).results || []) { try { pr[q.k] = JSON.parse(q.v); } catch (e) { /* пусто */ } }
     const sks = {};
     for (const [tk, o] of Object.entries((pr.skills && pr.skills.sks) || {})) if (o && Array.isArray(o.own) && o.own.length) sks[tk] = o.own;
-    return json({ ok: true, tk: (pr.tanks && pr.tanks.tk) || [], sks, sid: p.sid, nick: p.nick, ctx: await supCtx(env, p.sid, ''), admin: await nickIsAdmin(env, p.sid), rate, parts: (pc && pc.c) || 0, bal: (bal && bal.b) || 0, ban: bm, baks });
+    return json({ ok: true, tk: (pr.tanks && pr.tanks.tk) || [], sks, sid: p.sid, nick: p.nick, ctx: await supCtx(env, p.sid, ''), admin: (await adminLevel(env, p.sid)) > 0, rate, parts: (pc && pc.c) || 0, bal: (bal && bal.b) || 0, ban: bm, baks });
   }
   if (b.ban) {
     const p = await who(b.ban.who);
     if (p.error) return json({ error: p.error }, 404);
-    if (await nickIsAdmin(env, p.sid)) return json({ error: 'is_admin' }, 400);
+    const tl = await adminLevel(env, p.sid);
+    if (tl >= 2) return json({ error: 'is_owner' }, 400); // главного админа не банит никто, в том числе он сам
+    if (tl >= a.lvl) return json({ error: 'is_admin' }, 400); // админ не банит админа своего уровня и выше
     const days = Math.max(0, Math.min(3650, Math.floor(Number(b.ban.days) || 0))), until = days ? Date.now() + days * 86400000 : 0, reason = supClean(b.ban.reason, 120);
     await env.DB.prepare('INSERT INTO sup_ban (acc, t, until, reason, adm) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(acc) DO UPDATE SET t = excluded.t, until = excluded.until, reason = excluded.reason, adm = excluded.adm').bind(p.sid, Date.now(), until, reason, adm).run();
     banC = null; cacheDrop(req, env);
@@ -3274,6 +3322,9 @@ async function apiAdminSup(req, env, json) {
     if (!x.confirm) return json({ error: 'no_confirm' }, 400);
     const p = await who(x.who);
     if (p.error) return json({ error: p.error }, 404);
+    const tl = await adminLevel(env, p.sid); // сбросы необратимы, поэтому уровни проверяются так же, как при бане
+    if (tl >= 2) return json({ error: 'res_owner' }, 400); // главного админа не сбрасывает никто, в том числе он сам
+    if (tl >= a.lvl) return json({ error: 'res_admin' }, 400); // админ не сбрасывает админа своего уровня и выше
     if (b.rrate) {
       const scope = x.scope === 'mj' || x.scope === 'tk' ? x.scope : 'all';
       const bid = await supSnap(env, p.sid, 'rate', adm);
