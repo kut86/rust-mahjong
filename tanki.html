@@ -61,6 +61,8 @@ html,body{height:100%;margin:0;background:#1d2219;overflow:hidden;touch-action:n
 .ws{display:grid;grid-template-columns:auto auto;gap:6px 26px;margin:10px 0;text-align:left;font-size:16px}.ws span{color:var(--mut)}.ws b{text-align:right}
 #bt{font-size:14px;font-weight:700;min-height:16px;text-shadow:0 1px 2px #000}
 #sh{position:fixed;right:70px;top:calc(env(safe-area-inset-top,0px) + 80px);z-index:3;display:none;flex-direction:column;gap:8px}#sh button{width:54px;height:44px;border-radius:12px;border:2px solid transparent;background:rgba(255,255,255,.16);color:var(--tx);font-size:11px;font-weight:700;touch-action:none;line-height:1.15;padding:0}#sh button.on{border-color:#f2c14e}#sh i{display:block;font-style:normal;font-weight:400}
+/* Номер клавиши (только ПК): чёрный квадрат слева от ячейки */
+@media (hover:hover) and (pointer:fine){#sh button,#sb button{position:relative}#sh button::before,#sb button::before{content:attr(data-hk);position:absolute;left:-16px;top:50%;transform:translateY(-50%);width:13px;height:13px;border-radius:3px;background:#000;color:#fff;font:800 9px/13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;opacity:.9;pointer-events:none}}
  #wtabs{display:flex;gap:6px}#wtabs button{min-width:0;padding:4px 12px;border-radius:10px;border:2px solid #3a4030;background:#2e3528;color:var(--tx);font-weight:700;font-size:13px}#wtabs button.on{border-color:#f2c14e}#wtabs button:disabled{opacity:.35}
 .stt{margin:4px auto 8px;border-collapse:collapse;font-size:13px}.stt td,.stt th{padding:2px 14px;text-align:center;border-bottom:1px solid #3a4030}.stt th{font-weight:400;opacity:.7}
  #wsel{display:flex;gap:6px;overflow-x:auto;max-width:min(92vw,520px);padding:4px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}#wsel button{flex:0 0 auto;width:40px;height:40px;min-width:0;padding:0;border-radius:10px;border:2px solid #3a4030;background:#2e3528;color:var(--tx);font-size:15px;font-weight:700;position:relative}#wsel button.on{border-color:#f2c14e;background:#4a4228}#wsel button sup{position:absolute;top:-4px;right:-2px;font-size:10px}
@@ -181,7 +183,7 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 <div id="pz"><button id="rs">▶ Продолжить</button></div>
 <div id="pp"><div class="dzb"><h2 id="pph"></h2><p id="ppt"></p><div class="cd" id="ppb"></div></div></div>
 <div id="dz"><div class="dzb"><h2>Меню</h2><p>Дезертировать? Награды текущей волны будут потеряны, забег засчитается как поражение, а танк будет разбит.</p><div class="cd"><button id="dai">Указка</button><button id="dsr" style="background:#8c3a2a;color:#fff">Дезертировать</button><button id="dcn">Отмена</button></div></div></div>
-<div id="sh"><button data-k="ap"><b>ББ</b><i></i></button><button data-k="pc"><b>БП</b><i></i></button><button data-k="he"><b>ОФ</b><i></i></button></div><div id='sb'><button data-s='x'>💥 25</button><button data-s='s'>🛡 20</button><button data-s='d'>⚡ 15</button><button data-s='r'>🔧 0</button><button data-s='a'>🎯 0</button></div>
+<div id="sh"><button data-k="ap" data-hk="1"><b>ББ</b><i></i></button><button data-k="pc" data-hk="2"><b>БП</b><i></i></button><button data-k="he" data-hk="3"><b>ОФ</b><i></i></button></div><div id='sb'><button data-s='x' data-hk='4'>💥 25</button><button data-s='s' data-hk='5'>🛡 20</button><button data-s='d' data-hk='6'>⚡ 15</button><button data-s='r' data-hk='7'>🔧 0</button><button data-s='a' data-hk='8'>🎯 0</button></div>
 <div id="evw"></div>
 <div id="rot"><b>📱</b>Поверните телефон горизонтально<a href="index.html" style="margin-top:6px;color:var(--tx);background:#3a4030;border-radius:14px;padding:12px 28px;font-size:16px;font-weight:700;text-decoration:none">☰ Меню игр</a></div>
 <div id="ov"><div id="evs"><div id="evt"></div><div id="evd"></div></div><div id="trb" style="display:none"><button id="frb"><span>🎁 Сундук</span></button><button id="gemb">💎 <span id="gemn">0</span></button></div><h1 id="t1">🪖 Танчики</h1><p id="t2">Левый палец — движение, правый — прицел и огонь. На компьютере: WASD, мышь, клик.</p><div class="tg" style="margin-top:2px">Стартовая волна</div><div id="wtabs"></div><div id="wsel"></div><button id="go">Играть</button><button id="fs" style="display:none;background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px"></button><p id="fsh" class="tg" style="display:none;max-width:320px;line-height:1.5"></p><button id="shop" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🔧 Гараж · <span id="co">0</span> 🪙</button><button id="mkt" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🛒 Магазин</button><button id="dqb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">📋 Задания</button><button id="invb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🎒 Инвентарь</button><button id="ctb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🎮 Управление</button><button id="acb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🏆 Достижения</button><button id="adb" style="display:none;background:#40303a;color:var(--tx);margin-top:4px;font-size:16px">⚙ Админ</button><a class="lk" href="index.html">☰ Меню игр</a><div id="au"></div></div>
@@ -599,9 +601,17 @@ function update(dt){camUpd();
   mx+=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);my+=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
   const mm=Math.hypot(mx,my);if(mm>1){mx/=mm;my/=mm}
   p.spd=0;if(mm>.12){p.a=la(p.a,Math.atan2(my,mx),dt*(p.ht||9));const ox=p.x,oy=p.y;moveT(p,mx,my,dt);p.spd=Math.hypot(p.x-ox,p.y-oy)/Math.max(dt,.001)}
-  aimShow=0;if(st.R){const v=vec(st.R,CTL.a);if(v.m>.25){aim=Math.atan2(v.y,v.x);fire=true;aimShow=1}}
-  else if(ms.on){aimShow=2;aim=Math.atan2(ms.y-(p.y-cam.y),ms.x-(p.x-cam.x));fire=!!ms.down||!!keys[' ']}
-  if(p.aim>0&&aim===null){const g=aimTarget(dt);if(g){aim=Math.atan2(g.y-p.y,g.x-p.x);aimShow=3;fire=Math.abs(Math.atan2(Math.sin(aim-p.t),Math.cos(aim-p.t)))<.16}}else p.atg=null;
+  aimShow=0;
+  if(p.aim>0){ // предмет 🎯: башню ведёт автоприцел, мышь, клик и пробел только стреляют
+   const g=aimTarget(dt);if(g){aim=Math.atan2(g.y-p.y,g.x-p.x);aimShow=3}
+   if(st.R){const v=vec(st.R,CTL.a);if(v.m>.25){aim=Math.atan2(v.y,v.x);fire=true;aimShow=1}} // на телефоне правый джойстик по-прежнему главнее
+   else if(ms.down||keys[' '])fire=true;
+   if(aim!==null&&Math.abs(ad(p.t,aim))<.16)fire=true;
+  }else{
+   p.atg=null;
+   if(st.R){const v=vec(st.R,CTL.a);if(v.m>.25){aim=Math.atan2(v.y,v.x);fire=true;aimShow=1}}
+   else if(ms.on){aimShow=2;aim=Math.atan2(ms.y-(p.y-cam.y),ms.x-(p.x-cam.x));fire=!!ms.down||!!keys[' ']}
+  }
   if(aim!==null)p.t=la(p.t,aim,dt*TKc.tt*(aimShow==3?1:CTL.a));else if(mm>.12)p.t=la(p.t,p.a,dt*2);
   p.cd-=dt;if((fire||p.bz>0)&&p.cd<=0){shoot(p,true,.03);p.cd=p.rate*(p.bz>0?BZ_RATE:1)}}
  p.rc=Math.max(0,p.rc-dt*S*3);p.fl-=dt;p.npT=(p.npT||0)-dt;p.nmT=(p.nmT||0)-dt;p.dbl=Math.max(0,p.dbl-dt);p.aim=Math.max(0,(p.aim||0)-dt);p.sh=Math.max(0,p.sh-dt);p.bz=Math.max(0,(p.bz||0)-dt);
@@ -872,7 +882,8 @@ u.querySelectorAll("[data-a='gedit']").forEach(b=>b.onclick=()=>{gedit=gedit?0:1
  u.querySelectorAll('[data-sn]').forEach(b=>b.onclick=()=>skEdit(TK(gtk),null));u.querySelectorAll('[data-sx]').forEach(b=>b.onclick=()=>skEdit(TK(gtk),b.dataset.sx));
  u.querySelector('.cl').onclick=()=>u.classList.add('h')}
 document.querySelectorAll('#sh button').forEach(b=>b.onpointerdown=e=>{e.stopPropagation();if(!started||over||pause||paused)return;selShell(b.dataset.k)});
-document.querySelectorAll('#sb button').forEach(b=>b.onpointerdown=e=>{e.stopPropagation();if(!started||over||pause||paused)return;const k=b.dataset.s,it=BTN[k];if(wb&&wb.used[k]){wbMsgIn('В бою с боссом — один раз');return}if(!INV||!INV[it]){wbMsgIn(INV?'Нет предмета. Его можно получить в сундуках':'Войдите в аккаунт, чтобы использовать предметы');return}if(k=='r'&&p.hp>=p.mhp-.5){wbMsgIn('Танк цел');return}if(wb)wb.used[k]=1;INV[it]--;invUse(it);updSb();if(k=='s')p.sh=8;else if(k=='d')p.dbl=10;else if(k=='a'){p.aim=AIM_T;p.atT=0}else if(k=='r'){const h0=p.hp;p.hp=Math.min(p.mhp,p.hp+p.mhp*REPAIR_K);dtxt(p.x,p.y-p.r*S*1.6,'+'+Math.round(p.hp-h0),'#6fe08a');spark(p.x,p.y)}else{p.bz=BZ_TIME;shake=Math.max(shake,4)}sfx(3);vib(20)});
+function useItem(k){if(!started||over||pause||paused)return;const it=BTN[k];if(wb&&wb.used[k]){wbMsgIn('В бою с боссом — один раз');return}if(!INV||!INV[it]){wbMsgIn(INV?'Нет предмета. Его можно получить в сундуках':'Войдите в аккаунт, чтобы использовать предметы');return}if(k=='r'&&p.hp>=p.mhp-.5){wbMsgIn('Танк цел');return}if(wb)wb.used[k]=1;INV[it]--;invUse(it);updSb();if(k=='s')p.sh=8;else if(k=='d')p.dbl=10;else if(k=='a'){p.aim=AIM_T;p.atT=0}else if(k=='r'){const h0=p.hp;p.hp=Math.min(p.mhp,p.hp+p.mhp*REPAIR_K);dtxt(p.x,p.y-p.r*S*1.6,'+'+Math.round(p.hp-h0),'#6fe08a');spark(p.x,p.y)}else{p.bz=BZ_TIME;shake=Math.max(shake,4)}sfx(3);vib(20)}
+document.querySelectorAll('#sb button').forEach(b=>b.onpointerdown=e=>{e.stopPropagation();useItem(b.dataset.s)});
 function loop(t){const rd=Math.min(.033,(t-last)/1000||0);last=t;let dt=rd;if(slow>0){dt*=.3;slow-=rd}$('#rot').classList.toggle('s',!!started&&innerHeight>innerWidth);if(started&&!pause&&!paused&&innerWidth>innerHeight)update(dt);draw();requestAnimationFrame(loop)}
 
 cv.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){ms.on=1;ms.down=1;ms.x=e.clientX;ms.y=e.clientY;return}
@@ -881,7 +892,8 @@ cv.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'){ms.on=1;ms.x=e
 const pu=e=>{ms.down=0;for(const k of['L','R'])if(st[k]&&st[k].id===e.pointerId)st[k]=null};
 cv.addEventListener('pointerup',pu);cv.addEventListener('pointercancel',pu);
 const kn=e=>/^Key[A-Z]$/.test(e.code)?e.code[3].toLowerCase():e.key.toLowerCase(); // по физической клавише, чтобы WASD работали и в русской раскладке
-addEventListener('keydown',e=>{const k=kn(e);keys[k]=1;if(started&&!over&&!pause&&!paused&&(k=='1'||k=='2'||k=='3'))selShell(SHK[k-1]);if((k=='p'||k=='escape')&&started&&!over&&!pause)setPause(!paused)});addEventListener('keyup',e=>{keys[kn(e)]=0});
+const HKD={'1':'ap','2':'pc','3':'he','4':'x','5':'s','6':'d','7':'r','8':'a'}; // цифра → снаряд или предмет (те же номера стоят на ячейках в бою)
+addEventListener('keydown',e=>{const k=kn(e);keys[k]=1;if((k=='p'||k=='escape')&&started&&!over&&!pause)setPause(!paused);const q=HKD[k];if(!e.repeat&&q&&started&&!over&&!pause&&!paused){if(SHK.includes(q))selShell(q);else useItem(q)}});addEventListener('keyup',e=>{keys[kn(e)]=0});
 let wasL=innerWidth>innerHeight;addEventListener('resize',()=>{resize();const l=innerWidth>innerHeight;if(l!==wasL){wasL=l;if(started&&$('#ov').classList.contains('h')&&!wb)reset()}if(wb)wbClamp()});
 /* кнопка «на весь экран»: Android/iPad/ПК — включает полный экран; iPhone (Safari и другие браузеры) не умеют — показываем, как установить игру на главный экран */
 (()=>{const standalone=matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches||navigator.standalone,d=document.documentElement,fsf=d.requestFullscreen||d.webkitRequestFullscreen,b=$('#fs'),h=$('#fsh');if(standalone)return;b.style.display='block';
@@ -1225,7 +1237,7 @@ function achShow(j){
   w.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{w.querySelectorAll('button').forEach(x=>x.disabled=true);achSync({claim:b.dataset.g}).then(()=>achOpen())})}
 $('#acb').onclick=achOpen;
 function ctlOpen(){const row=(k,t,d)=>'<div class="dt" style="min-height:0"><b>'+t+': <span id="cv'+k+'">'+Math.round(CTL[k]*100)+'%</span></b><small>'+d+'</small><input type="range" data-c="'+k+'" min="50" max="250" step="10" value="'+Math.round(CTL[k]*100)+'" style="width:100%"></div>';
- const w=invWin('<h2>🎮 Управление</h2><p>Чем выше чувствительность, тем меньше нужно отводить палец от центра джойстика, а башня поворачивается быстрее. Хранится на этом устройстве.</p>'+row('m','Движение','Насколько быстро танк набирает полную скорость')+row('a','Прицел','Скорость поворота башни и отклик правого джойстика')+'<div class="oa"><button id="ctr">Сбросить (100%)</button></div>');
+ const w=invWin('<h2>🎮 Управление</h2><p>Чем выше чувствительность, тем меньше нужно отводить палец от центра джойстика, а башня поворачивается быстрее. Хранится на этом устройстве.</p>'+row('m','Движение','Насколько быстро танк набирает полную скорость')+row('a','Прицел','Скорость поворота башни и отклик правого джойстика')+'<p>На компьютере: WASD — движение, мышь — прицел, клик и пробел — огонь. Клавиши 1–3 — снаряды (ББ, БП, ОФ), 4 — залп, 5 — щит, 6 — двойная стрельба, 7 — ремкомплект, 8 — автоприцел. Пока автоприцел активен, башня сама ведёт на ближайшего врага, а мышь, клик и пробел только стреляют.</p>'+'<div class="oa"><button id="ctr">Сбросить (100%)</button></div>');
  w.querySelectorAll('[data-c]').forEach(i=>i.oninput=()=>{CTL[i.dataset.c]=+i.value/100;$('#cv'+i.dataset.c).textContent=i.value+'%';ctlSave()});
  w.querySelector('#ctr').onclick=()=>{CTL.m=1;CTL.a=1;ctlSave();ctlOpen()}}
 $('#ctb').onclick=ctlOpen;
