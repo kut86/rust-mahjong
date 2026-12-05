@@ -1548,11 +1548,20 @@ async function apiAdminCos(req, env, json) {
         if (await env.DB.prepare("SELECT 1 AS x FROM pf_cos WHERE sid = ?1 AND item = ?2 AND src LIKE 'role:%'").bind(sid, g).first()) await cosTake(env, sid, g);
       }
     };
-    if (b.takeone) { await drop(String(b.takeone.sid || '')); await admLog(env, a.s.sid, String(b.takeone.sid || ''), 'cos', id, -1, 'запись убрана, Discord не менялся'); }
+    if (b.takeone) {
+      const one = String(b.takeone.sid || '');
+      const dn = await adminTargetDeny(env, one, a.lvl, { admin: 'cos_admin', owner: 'cos_owner' });
+      if (dn) return json({ error: dn }, 400);
+      await drop(one); await admLog(env, a.s.sid, one, 'cos', id, -1, 'запись убрана, Discord не менялся');
+    }
     if (b.takeall) {
       const all = (await env.DB.prepare('SELECT sid FROM pf_cos WHERE item = ?1').bind(id).all()).results || [];
-      for (const r of all) await drop(r.sid);
-      await admLog(env, a.s.sid, '', 'cos', id, -all.length, 'убрано у всех, Discord не менялся');
+      let skip = 0; // защищённых обладателей оставляем: админа своего уровня и выше убирает только главный
+      for (const r of all) {
+        if (await adminTargetDeny(env, r.sid, a.lvl, { admin: 1, owner: 1 })) { skip++; continue; }
+        await drop(r.sid);
+      }
+      await admLog(env, a.s.sid, '', 'cos', id, -(all.length - skip), 'убрано у всех, Discord не менялся' + (skip ? '; администраторы пропущены: ' + skip : ''));
     }
     const rows = (await env.DB.prepare('SELECT c.sid, c.src, c.t, p.nick FROM pf_cos c LEFT JOIN pf_prof p ON p.sid = c.sid WHERE c.item = ?1 ORDER BY c.t DESC LIMIT 300').bind(id).all()).results || [];
     return json({ ok: true, holders: rows });
@@ -1580,6 +1589,10 @@ async function apiAdminCos(req, env, json) {
     const f = await findPlayer(env, g.who);
     if (f.error) return json({ error: f.error }, f.error === 'ambiguous' ? 409 : 404);
     const sid = f.sid;
+    if (b.take) { // изъятие — то же наказание: у админа своего уровня и выше забирает только главный
+      const dn = await adminTargetDeny(env, sid, a.lvl, { admin: 'cos_admin', owner: 'cos_owner' });
+      if (dn) return json({ error: dn }, 400);
+    }
     let dc = '';
     if (b.give) {
       dc = (await cosGrant(env, sid, [id], 'admin'))[id] || '';
@@ -1602,6 +1615,10 @@ async function apiAdminCos(req, env, json) {
     if (!INV_ITEMS.includes(item) || !Number.isFinite(n) || n === 0 || Math.abs(n) > 100000) return json({ error: 'bad_data' }, 400);
     const f = await findPlayer(env, g.who);
     if (f.error) return json({ error: f.error }, f.error === 'ambiguous' ? 409 : 404);
+    if (n < 0) { // забрать у админа своего уровня и выше может только главный; выдача разрешена всем
+      const dn = await adminTargetDeny(env, f.sid, a.lvl, { admin: 'inv_admin', owner: 'inv_owner' });
+      if (dn) return json({ error: dn }, 400);
+    }
     await invTables(env);
     const op = 'adm:' + crypto.randomUUID().slice(0, 18);
     if (n > 0) await invAdd(env, f.sid, op, item, n);
