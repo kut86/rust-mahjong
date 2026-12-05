@@ -1320,6 +1320,12 @@ function adCfgLoadErr(e){const c=e&&e.error;
  return 'Ошибка: '+(c||'нет связи')}
 const adNote=h=>{ADNOTE=h;const g=document.querySelector('#adgm');if(g)g.innerHTML=h}; // шапка перерисовывается — пишем в новый узел и помним текст
 function adRedraw(note){const t=ADTAB;adOpen(t);if(note)adNote(note)} // после записи и публикации перерисовываем открытую вкладку: значения из новой рабочей копии
+function adCfgLost(lost){ // разделы cos и ach заменяются целиком: показываем, что исчезнет из рабочей копии
+ const E0=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),K={cos:'украшения',ach:'достижения'},L=[];
+ for(const p of Object.keys(K)){const l=(lost&&lost[p])||[];if(!l.length)continue;
+  L.push(K[p]+' — '+l.length+': '+l.slice(0,12).map(x=>E0(x.id)+(x.n?' «'+E0(x.n)+'»':'')).join(', ')+(l.length>12?' и ещё '+(l.length-12):''))}
+ return L.length?'<div style="color:#ffb36b;margin-top:6px">⚠ Пропадёт из рабочей копии (этот раздел файл заменяет целиком): '+L.join('; ')+'</div>':''
+}
 function adCfgLoadDry(file,name){ // «Проверить файл»: ничего не пишем, только показываем, что изменится
  CFGF=null;CFGH='';adNote('Проверяю '+name+'…');
  api('/api/admin/cfgload',{file,dry:1}).then(r=>{if(!r||!r.ok)throw r;
@@ -1327,7 +1333,7 @@ function adCfgLoadDry(file,name){ // «Проверить файл»: ничег
   const L=Object.keys(CFGLOAD).filter(p=>r.parts[p]).map(p=>CFGLOAD[p]+': +'+r.parts[p].add+', ~'+r.parts[p].chg+', −'+r.parts[p].del+', ='+r.parts[p].same);
   const miss=Object.keys(CFGLOAD).filter(p=>!r.parts[p]);
   const b=$('#adpw');if(b)b.disabled=false;
-  adNote('<span style="color:#7ddc8a">✅ '+name+' проверен.</span> '+(L.join('; ')||'Изменений нет')+'.'+(miss.length?' В файле нет разделов: '+miss.join(', ')+' — они не изменятся.':'')+' Нажмите «⤵ Записать», чтобы применить.');
+  adNote('<span style="color:#7ddc8a">✅ '+name+' проверен.</span> '+(L.join('; ')||'Изменений нет')+'.'+(miss.length?' В файле нет разделов: '+miss.join(', ')+' — они не изменятся.':'')+adCfgLost(r.lost)+' Нажмите «⤵ Записать», чтобы применить.');
  }).catch(e=>adNote(adCfgLoadErr(e)))}
 function adCfgLoadWrite(){ // «Записать»: только рабочая копия, публикация — отдельной кнопкой
  if(!CFGF){adNote('Сначала проверьте файл кнопкой «📂 Проверить файл».');return}
@@ -1586,7 +1592,7 @@ function adPay(host){
  }).catch(e=>{$('#py-l').innerHTML='<p style="color:#ff7a66">Не удалось загрузить: '+E2((e&&e.error)||'нет связи')+'</p>'});
  load();
 }
-const CFGBOX='<div class="dt" style="text-align:left"><div class="dh"><div><b>Настройки игры (config.json)</b></div><div id="adpub"></div></div><p style="margin:6px 0">Игроки видят только опубликованные настройки. «📂 Проверить файл» показывает, что изменится, ничего не записывая; «⤵ Записать» применяет проверенный файл к рабочей копии; «🚀 Опубликовать» отправляет рабочую копию на сайт (игроки получат через 1–2 минуты). «⬇ Скачать» сохраняет рабочую копию файлом — это запасной путь, если публикация недоступна.</p><div class="oa"><button id="adgo">🚀 Опубликовать</button><button id="adpf">📂 Проверить файл</button><button id="adpw" disabled>⤵ Записать</button><button id="adpd">⬇ Скачать</button></div><small id="adgm" style="display:block;opacity:.7;margin-top:6px"></small></div>';
+const CFGBOX='<div class="dt" style="text-align:left"><div class="dh"><div><b>Настройки игры (config.json)</b></div><div id="adpub"></div></div><p style="margin:6px 0">Игроки видят только опубликованные настройки. «📂 Проверить файл» показывает, что изменится и что пропадёт из рабочей копии (украшения и достижения заменяются целиком), ничего не записывая; «⤵ Записать» применяет проверенный файл к рабочей копии; «🚀 Опубликовать» отправляет рабочую копию на сайт (игроки получат через 1–2 минуты). «⬇ Скачать» сохраняет рабочую копию файлом — это запасной путь, если публикация недоступна.</p><div class="oa"><button id="adgo">🚀 Опубликовать</button><button id="adpf">📂 Проверить файл</button><button id="adpw" disabled>⤵ Записать</button><button id="adpd">⬇ Скачать</button></div><small id="adgm" style="display:block;opacity:.7;margin-top:6px"></small></div>';
 function adCfgBox(){const go=$('#adgo'),pf=$('#adpf'),pw=$('#adpw'),pd=$('#adpd'),m=$('#adgm');if(!go)return;
  if(ADNOTE&&m)m.innerHTML=ADNOTE;
  go.onclick=()=>{const b=$('#adgo');if(b.disabled)return;if(!confirm('Опубликовать настройки для всех игроков?'))return;b.disabled=true;m.textContent='Публикую…';
