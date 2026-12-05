@@ -1533,7 +1533,7 @@ function adPay(host){
  load();
 }
 function adBackup(host){
- host.innerHTML='<p>Скачать копию базы одним файлом JSON: рейтинги, профили игроков и их украшения, инвентарь, монеты сезона и журнал платежей. Настройки и служебные таблицы в файл не попадают. Дамп только читается: в базе ничего не меняется.</p><div class="dt" style="text-align:left"><div class="oa"><button id="bk-g">⬇ Скачать бэкап</button></div><small id="bk-m" style="display:block;opacity:.7;margin-top:6px">Таблицы: рейтинги, профили, украшения, инвентарь, монеты сезона, журнал платежей.</small></div>';
+ host.innerHTML='<p>Скачать копию базы одним файлом JSON: рейтинги, профили игроков и их украшения, инвентарь, монеты сезона и журнал платежей. Настройки и служебные таблицы в файл не попадают. Дамп только читается: в базе ничего не меняется.</p><div class="dt" style="text-align:left"><div class="oa"><button id="bk-g">⬇ Скачать бэкап</button></div><small id="bk-m" style="display:block;opacity:.7;margin-top:6px">Таблицы: рейтинги, профили, украшения, инвентарь, монеты сезона, журнал платежей.</small></div><div class="dt" style="text-align:left"><div class="dh"><div><b>Восстановление из файла</b></div></div><p style="margin:6px 0">Выберите скачанный JSON. «Проверить файл» ничего не пишет: панель покажет по каждой таблице, сколько строк добавится, заменится и уже совпадает. «Записать в базу» примет только тот же файл — сверка по отпечатку.</p><input id="bk-f" type="file" accept=".json,application/json" style="'+INP+'"><div class="oa" style="margin-top:8px"><button id="bk-c">📂 Проверить файл</button><button id="bk-r" disabled>⤵ Записать в базу</button></div><small id="bk-rm"></small><small style="display:block;opacity:.6;margin-top:6px">Большой файл браузер сам режет на порции по 500 строк и отправляет их подряд — прогресс виден ниже. Порция — до 1 МБ и 50 запросов (лимиты D1); совсем большие дампы надёжнее заливать через wrangler — README, раздел 5.2.</small></div>';
  const E2=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),m=$('#bk-m'),b=$('#bk-g');
  b.onclick=()=>{if(b.disabled)return;b.disabled=true;m.textContent='Собираю дамп…';
   api('/api/admin/dump',{dump:1}).then(j=>{b.disabled=false;if(!j||j.error)throw j;
@@ -1544,7 +1544,56 @@ function adBackup(host){
    const cut=Array.isArray(j.cut)?j.cut:[];
    m.innerHTML='✅ Файл готов. Таблиц: '+ks.length+', строк: '+rows+(empty.length?' · нет в базе: '+E2(empty.join(', ')):'')+(cut.length?' · <b style="color:#ffb36b">обрезано по '+E2(j.limit)+' строк: '+E2(cut.join(', '))+'</b>':'');
   }).catch(e=>{b.disabled=false;m.textContent='Не удалось: '+E2((e&&e.error)||'нет связи')})};
-}
+  const f=$('#bk-f'),c=$('#bk-c'),w=$('#bk-r'),rm=$('#bk-rm');
+  let BK=null,BKH=null;
+  const rerr=e=>({no_file:'Сначала выберите файл бэкапа.',bad_dump:'Это не файл бэкапа: в нём нет поля tables.',bad_table:'В файле есть чужая таблица: '+((e&&e.table)||'?'),too_big:'Слишком много за раз: строк '+((e&&e.rows)||'?')+', а порция — до '+((e&&e.limit)||500)+' строк и '+Math.round(((e&&e.bytes)||1000000)/1000)+' КБ.',file_big:'Файл больше 8 МБ — такой надёжнее залить через wrangler (README, раздел 5.2).',empty_dump:'В файле нет строк — нечего записывать.',expect_required:'Сначала нажмите «Проверить файл».',stale_dump:'Порция не та, что проверяли: нажмите «Проверить файл» ещё раз.',no_table:'В базе нет нужных таблиц: откройте сайт и вкладку «Платежи» один раз.',no_key:'У таблицы нет первичного ключа — импортом она не восстанавливается.',bad_columns:'В файле другие поля, чем в базе (другая версия игры) — строки не записаны.',unauthorized:'Сессия истекла: обновите страницу и войдите снова.',forbidden:'Нужны права администратора.'}[e&&e.error]||(e&&e.error)||'нет связи');
+  const blank=()=>({rows:0,add:0,replace:0,same:0,bad:0,cut:[],tables:{}});
+  const merge=(acc,j)=>{acc.rows+=j.rows||0;acc.add+=j.add||0;acc.replace+=j.replace||0;acc.same+=j.same||0;acc.bad+=j.bad||0;
+   if((j.cut||[]).length)acc.cut=j.cut;
+   Object.keys(j.tables||{}).forEach(function(k){const r=j.tables[k],o=acc.tables[k]||(acc.tables[k]={rows:0,add:0,replace:0,same:0,bad:0});
+    o.rows+=r.rows||0;o.add+=r.add||0;o.replace+=r.replace||0;o.same+=r.same||0;o.bad+=r.bad||0;
+    if(r.error)o.error=r.error;if(r.dup)o.dup=(o.dup||0)+r.dup});
+   return acc};
+  const rep=j=>{
+   let h=(j.dry?'Проверка (в базу ничего не записано)':'Записано')+' · строк '+j.rows+' · добавить '+j.add+' · заменить '+j.replace+' · уже совпадает '+j.same+(j.parts>1?' · порций '+j.parts:'');
+   if(j.bad)h+=' · <b style="color:#ff8b8b">не пойдёт '+j.bad+'</b>';
+   if(j.wrote!=null)h+=' · записано строк '+j.wrote;
+   h+='<div style="margin-top:6px">'+Object.keys(j.tables||{}).map(function(k){const r=j.tables[k];let x='<div style="padding:2px 0">'+E2(k)+' · в файле '+r.rows;
+    if(r.error)x+=' · <b style="color:#ff8b8b">'+E2(rerr(r))+'</b>';
+    else{x+=' · +'+r.add+' ↻'+r.replace+' ='+r.same;if(r.bad)x+=' ✖'+r.bad;if(r.dup)x+=' · повторов '+r.dup}
+    return x+'</div>'}).join('')+'</div>';
+   if((j.cut||[]).length)h+='<div style="color:#ffb36b;margin-top:4px">⚠ В файле обрезаны таблицы: '+E2(j.cut.join(', '))+' — вернётся только часть их строк.</div>';
+   if(j.hash)h+='<div style="margin-top:4px;opacity:.6">отпечаток файла '+E2(j.hash)+'</div>';
+   rm.innerHTML=h};
+  const fileHash=tabs=>{ // так же, как считает воркер: таблицы по алфавиту, строки в порядке файла
+   const canon=JSON.stringify(Object.keys(tabs||{}).sort().map(t=>[t,tabs[t]]));
+   return crypto.subtle.digest('SHA-256',new TextEncoder().encode(canon)).then(b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,16))};
+  const chunksOf=d=>{ // порции по 500 строк и ~900 КБ: столько принимает один вызов воркера (лимиты D1)
+   const out=[];let cur=null,rows=0,size=0;
+   Object.keys(d.tables||{}).sort().forEach(t=>{const list=d.tables[t];if(!Array.isArray(list))return;
+    list.forEach(r=>{const len=JSON.stringify(r).length+1;
+     if(!cur||rows>=500||size+len>900000){cur={tables:{}};out.push(cur);rows=0;size=0}
+     (cur.tables[t]=cur.tables[t]||[]).push(r);rows++;size+=len})});
+   return out};
+  const step=(list,fn)=>list.reduce((p,x,i)=>p.then(()=>fn(x,i)),Promise.resolve());
+  f.onchange=()=>{BK=null;BKH=null;w.disabled=true;rm.textContent=''};
+  const pick=()=>new Promise((ok,no)=>{const g=f.files&&f.files[0];if(!g){no({error:'no_file'});return}if(g.size>8000000){no({error:'file_big'});return}g.text().then(t=>{try{BK=JSON.parse(t);ok()}catch(e){no({error:'bad_dump'})}},()=>no({error:'bad_dump'}))});
+  c.onclick=()=>{if(c.disabled)return;c.disabled=w.disabled=true;BKH=null;rm.textContent='Читаю файл…';
+   pick().then(()=>fileHash(BK.tables)).then(fh=>{const ch=chunksOf(BK);if(!ch.length)throw{error:'empty_dump'};const acc=blank(),hs=[];
+    return step(ch,(part,i)=>{rm.textContent='Проверяю: порция '+(i+1)+' из '+ch.length+'…';
+     return api('/api/admin/restore',{dump:Object.assign({},part,{t:BK.t,cut:BK.cut}),dry:1,file:fh}).then(j=>{hs[i]=j.hash;merge(acc,j)})})
+     .then(()=>{acc.dry=1;acc.hash=fh;acc.parts=ch.length;BKH={hs:hs,file:fh,parts:ch.length};c.disabled=false;w.disabled=false;rep(acc)})})
+   .catch(e=>{c.disabled=false;w.disabled=true;rm.textContent='Не проверено: '+E2(rerr(e))})};
+  w.onclick=()=>{if(w.disabled||!BK||!BKH)return;
+   if(!confirm('Записать строки из файла в базу ('+BKH.parts+' порций)? Строки с теми же ключами будут заменены, остальные данные не тронутся.'))return;
+   const ch=chunksOf(BK);
+   if(ch.length!==BKH.parts){BKH=null;w.disabled=true;rm.textContent='Файл изменился — выберите его заново.';return}
+   c.disabled=w.disabled=true;const acc=blank(),fh=BKH.file;let wrote=0;
+   step(ch,(part,i)=>{rm.textContent='Записываю: порция '+(i+1)+' из '+ch.length+'…';
+    return api('/api/admin/restore',{dump:Object.assign({},part,{t:BK.t,cut:BK.cut}),expect:BKH.hs[i],file:fh}).then(j=>{merge(acc,j);wrote+=j.wrote||0})})
+    .then(()=>{c.disabled=false;BKH=null;acc.dry=0;acc.wrote=wrote;acc.hash=fh;acc.parts=ch.length;rep(acc)})
+    .catch(e=>{c.disabled=false;w.disabled=true;BKH=null;
+     rm.innerHTML='<div style="color:#ff8b8b">Оборвалось: '+E2(rerr(e))+'</div><div style="margin-top:4px">Часть порций могла записаться. Нажмите «📂 Проверить файл», затем «⤵ Записать в базу» ещё раз — повторный импорт того же файла ничего не дублирует и доделает остальное.</div>'})};}
 function adGive(host){
  host.innerHTML='<p>Выдача и изъятие всего: украшения, роли, кристаллы, ключи, сундуки, расходники. Игрок — ник, имя в рейтинге или номер аккаунта. Каждое действие записывается в журнал.</p><div class="dt" style="text-align:left"><input id="gv-w" placeholder="Ник или номер аккаунта" style="'+INP+'"><select id="gv-k" style="'+INP+';margin-top:6px"><option value="inv">Предмет</option><option value="cos">Украшение или роль</option></select><select id="gv-i" style="'+INP+';margin-top:6px"></select><input id="gv-n" type="number" value="1" min="1" style="'+INP+';margin-top:6px"><div class="oa" style="margin-top:8px"><button id="gv-g">🎁 Выдать</button><button id="gv-t">Забрать</button></div><small id="gv-m"></small></div><div class="dt" style="text-align:left"><div class="dh"><div><b>Журнал</b></div></div><div id="gv-l" style="font-size:12px;opacity:.9"></div></div>';
  const msg=$('#gv-m'),K=$('#gv-k'),I=$('#gv-i'),N=$('#gv-n');let defs={},builtin={};

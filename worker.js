@@ -2177,6 +2177,119 @@ async function apiAdminDump(req, env, json) {
   return json({ v: 1, t: d.toISOString(), site: env.SITE_URL || '', limit: DUMP_ROWS, cut, tables }, 200, { 'Content-Disposition': 'attachment; filename="' + name + '"', 'Cache-Control': 'no-store' });
 }
 
+// ===== Импорт бэкапа: проверка файла без записи и запись по подтверждённому отпечатку =====
+// На free-тарифе D1 на вызов воркера даётся 50 запросов и 100 параметров на запрос, поэтому импорт
+// точечный: до 500 строк и 1 МБ за раз. Целый дамп восстанавливается через wrangler (README 5.2).
+const RESTORE_ROWS = 500;
+const RESTORE_BYTES = 1000000;
+
+// Значение из файла против значения из базы: NULL равен только NULL, числа сравниваем как числа, остальное как текст.
+function restoreEq(a, b) {
+  const ea = a === null || a === undefined, eb = b === null || b === undefined;
+  if (ea || eb) return ea && eb;
+  if (typeof a === 'number' || typeof b === 'number') return Number(a) === Number(b);
+  return String(a) === String(b);
+}
+// Отпечаток содержимого файла: по нему подтверждают запись, чтобы в базу не попал другой файл.
+async function restoreHash(tables) {
+  const canon = Object.keys(tables).sort().map((t) => [t, tables[t]]);
+  const h = await crypto.subtle.digest('SHA-256', enc.encode(JSON.stringify(canon)));
+  return [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 16);
+}
+const restoreParam = (v) => (v === null || v === undefined ? null : typeof v === 'object' ? JSON.stringify(v) : v);
+
+async function apiAdminRestore(req, env, json) {
+  if (Number(req.headers.get('content-length') || 0) > RESTORE_BYTES)
+    return json({ error: 'too_big', rows: 0, limit: RESTORE_ROWS, bytes: RESTORE_BYTES }, 413);
+  const a = await adminAuth(req, env, json);
+  if (a.err) return a.err;
+  const b = a.body || {};
+  if (!b.dump || typeof b.dump !== 'object' || !b.dump.tables || typeof b.dump.tables !== 'object' || Array.isArray(b.dump.tables))
+    return json({ error: 'bad_dump' }, 400);
+
+  const tabs = {};
+  let total = 0;
+  for (const t of Object.keys(b.dump.tables)) {
+    if (!DUMP_TABLES.includes(t)) return json({ error: 'bad_table', table: String(t).slice(0, 40), tables: DUMP_TABLES }, 400);
+    const list = b.dump.tables[t];
+    if (!Array.isArray(list) || !list.length) continue; // null — такой таблицы в дампе не было
+    tabs[t] = list;
+    total += list.length;
+  }
+  if (total > RESTORE_ROWS) return json({ error: 'too_big', rows: total, limit: RESTORE_ROWS, bytes: RESTORE_BYTES }, 413);
+
+  const hash = await restoreHash(tabs);
+  const report = {}, plan = [];
+  let add = 0, replace = 0, same = 0, bad = 0;
+  for (const t of Object.keys(tabs)) {
+    const list = tabs[t], r = { rows: list.length };
+    report[t] = r;
+    let info = [];
+    try { info = (await env.DB.prepare('PRAGMA table_info(' + t + ')').all()).results || []; } catch (e) { info = []; }
+    if (!info.length) { r.error = 'no_table'; r.bad = list.length; bad += list.length; continue; }
+    const cols = info.map((c) => String(c.name));
+    const pks = info.filter((c) => Number(c.pk) > 0).sort((x, y) => Number(x.pk) - Number(y.pk)).map((c) => String(c.name));
+    if (!pks.length) { r.error = 'no_key'; r.bad = list.length; bad += list.length; continue; }
+    const keys = list[0] && typeof list[0] === 'object' && !Array.isArray(list[0]) ? Object.keys(list[0]) : [];
+    // поля, без которых строку не записать: NOT NULL без значения по умолчанию
+    const need = info.filter((c) => Number(c.notnull) > 0 && c.dflt_value === null).map((c) => String(c.name));
+    if (!keys.length || keys.some((k) => !cols.includes(k)) || need.some((k) => !keys.includes(k))) {
+      r.error = 'bad_columns'; r.columns = keys.slice(0, 40); r.bad = list.length; bad += list.length; continue;
+    }
+    const keyOf = (row) => JSON.stringify(pks.map((c) => (row[c] === null || row[c] === undefined ? null : String(row[c]))));
+    const uniq = new Map(); // одна и та же строка встречается дважды — запишется последняя
+    let tbad = 0;
+    for (const row of list) {
+      if (!row || typeof row !== 'object' || Array.isArray(row) || Object.keys(row).length !== keys.length || keys.some((k) => !(k in row))) { tbad++; continue; }
+      uniq.set(keyOf(row), row);
+    }
+    if (tbad) { r.bad = tbad; bad += tbad; }
+    if (uniq.size < list.length - tbad) r.dup = list.length - tbad - uniq.size;
+    let tadd = 0, trep = 0, tsame = 0;
+    const rows = [...uniq.values()], per = Math.max(1, Math.floor(99 / pks.length)), have = new Map();
+    for (let i = 0; i < rows.length; i += per) { // читаем только те строки, что есть в файле: до 99 параметров на запрос
+      const part = rows.slice(i, i + per);
+      const where = part.map(() => '(' + pks.map((c) => c + ' = ?').join(' AND ') + ')').join(' OR ');
+      const args = [];
+      for (const row of part) for (const c of pks) args.push(restoreParam(row[c]));
+      const found = (await env.DB.prepare('SELECT * FROM ' + t + ' WHERE ' + where).bind(...args).all()).results || [];
+      for (const ex of found) have.set(keyOf(ex), ex);
+    }
+    const writes = [];
+    for (const row of rows) {
+      const ex = have.get(keyOf(row));
+      if (!ex) { tadd++; writes.push(row); }
+      else if (keys.every((c) => restoreEq(row[c], ex[c]))) tsame++;
+      else { trep++; writes.push(row); }
+    }
+    if (writes.length) plan.push({ t, keys, rows: writes });
+    r.add = tadd; r.replace = trep; r.same = tsame;
+    add += tadd; replace += trep; same += tsame;
+  }
+
+  const out = {
+    ok: true, dry: !!b.dry, hash, rows: total, add, replace, same, bad, tables: report,
+    t: typeof b.dump.t === 'string' ? b.dump.t.slice(0, 40) : null,
+    cut: (Array.isArray(b.dump.cut) ? b.dump.cut : []).filter((x) => DUMP_TABLES.includes(x)),
+    // отпечаток всего файла считает браузер: возвращаем его же, чтобы в отчёте была одна метка на весь импорт
+    file: typeof b.file === 'string' ? b.file.slice(0, 40) : null,
+  };
+  if (b.dry) return json(out);
+  if (!b.expect) return json({ ...out, ok: false, error: 'expect_required' }, 400);
+  if (String(b.expect) !== hash) return json({ ...out, ok: false, error: 'stale_dump' }, 409);
+  // Запись: только строки из файла, пачками по 40. INSERT OR REPLACE по ключу, поэтому повтор безопасен.
+  let wrote = 0;
+  for (const p of plan) {
+    const sql = 'INSERT OR REPLACE INTO ' + p.t + ' (' + p.keys.join(', ') + ') VALUES (' + p.keys.map(() => '?').join(', ') + ')';
+    for (let i = 0; i < p.rows.length; i += 40) {
+      const stmts = p.rows.slice(i, i + 40).map((row) => env.DB.prepare(sql).bind(...p.keys.map((c) => restoreParam(row[c]))));
+      await env.DB.batch(stmts);
+      wrote += stmts.length;
+    }
+  }
+  return json({ ...out, dry: false, wrote });
+}
+
 async function payYoomoney(req, env) {
   if (req.method !== 'POST') return new Response('ok');
   const raw = await req.text();
@@ -3114,6 +3227,7 @@ export default {
         case '/api/admin/sup': return await apiAdminSup(req, env, json);
         case '/api/admin/pay': return await apiAdminPay(req, env, json);
         case '/api/admin/dump': return await apiAdminDump(req, env, json);
+        case '/api/admin/restore': return await apiAdminRestore(req, env, json);
         case '/api/support': return await apiSupport(req, env, json);
         case '/api/tk/skin': return await apiTkSkin(req, env, json);
         case '/api/tk/ach': return await apiTkAch(req, env, json);
