@@ -1015,6 +1015,7 @@ const BOSS_TANK = { l1: [.70, .154], l2: [.76, .150], l3: [.98, .170], l4: [.86,
 let bossReady = false;
 let awReady = false;
 async function awCol(env) { if (awReady) return; try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN aw TEXT').run(); } catch (e) { /* уже есть */ } awReady = true; }
+const SQL_EVENT = "CREATE TABLE IF NOT EXISTS tk_event (id TEXT PRIMARY KEY, type TEXT NOT NULL, title TEXT, text TEXT, img TEXT, hp INTEGER DEFAULT 0, hp_now INTEGER DEFAULT 0, att INTEGER DEFAULT 3, rst INTEGER DEFAULT 3, prices TEXT, from_t INTEGER, to_t INTEGER, minl INTEGER DEFAULT 8, maxl INTEGER DEFAULT 10, state TEXT DEFAULT 'on', aw TEXT, t INTEGER)";
 async function bossTables(env) {
   if (bossReady) return;
   await tkTables(env);
@@ -1163,6 +1164,7 @@ const MP_KEYS = { g: { dm: [0.5, 3], cd: [0.3, 2], cr: [0, 50], pn: [0.5, 3] }, 
 for (const m in MP_KEYS) for (const L of '23') for (const f in MP_KEYS[m]) TS_KEYS[m + L + '_' + f] = MP_KEYS[m][f];
 // экономика: ec:main — награды за бой и цены по умолчанию
 const EC_KEYS = { xpd: [1, 1000], cod: [1, 10000], ptg: [0, 5], rwmin: [0, 1], first: [0, 5], f2: [0, 1e7], f3: [0, 1e7], xb: [1, 1e6], xg: [1, 5], gdv: [0.1, 100], mx2: [0, 5], mx3: [0, 5], xfx: [1, 10000], rpb: [0, 1e5], rpg: [1, 3], rep: [0, 1000] };
+const SQL_TSTATS = 'CREATE TABLE IF NOT EXISTS tk_tstats (id TEXT PRIMARY KEY, data TEXT NOT NULL, t INTEGER, by TEXT)';
 let tsReady = false, tsCache = null, tsAt = 0;
 async function tsTables(env) {
   if (tsReady) return;
@@ -1179,6 +1181,7 @@ async function tsWork(env) {
   } catch (e) { /* без таблицы — стандартные значения */ }
   return m;
 }
+const SQL_CFG = 'CREATE TABLE IF NOT EXISTS tk_cfg (k TEXT PRIMARY KEY, v TEXT NOT NULL, t INTEGER)';
 async function cfgWork(env) {
   const m = {};
   try {
@@ -1317,6 +1320,7 @@ const COS_KIND = {
   av: { free: 'b', def: 'b' }, // аватар: только картинка из img/avatar/; free — доступен всем; def — заглушка по умолчанию (одна), её видят те, кто ничего не выбрал
 };
 let cosdReady = false, cosdCache = null, cosdAt = 0;
+const SQL_COSDEF = 'CREATE TABLE IF NOT EXISTS tk_cosdef (id TEXT PRIMARY KEY, name TEXT, data TEXT, t INTEGER)';
 const cosTable = (env) => env.DB.prepare(SQL_COSDEF).run();
 async function cosWork(env) { // рабочая копия описаний украшений (D1): для админки и выгрузки в config.json
   const m = {};
@@ -2160,12 +2164,8 @@ async function apiAdminPay(req, env, json) {
 // Список фиксированный: пользовательские данные и всё, что настраивается в админке (украшения и погоны, цены,
 // ТТХ, события и мировой босс), без служебных таблиц (покупки, сохранения, урон босса, привязки входов).
 const DUMP_TABLES = ['tk_rate', 'pf_prof', 'pf_cos', 'tk_inv_log', 'tk_ledger', 'pay_log', 'tk_cosdef', 'tk_cfg', 'tk_tstats', 'tk_event'];
-// Схемы таблиц админки: эти же строки создают их в обычной работе, поэтому импорт заводит их на новой базе сам,
-// не дожидаясь, пока админ откроет нужную вкладку.
-const SQL_COSDEF = 'CREATE TABLE IF NOT EXISTS tk_cosdef (id TEXT PRIMARY KEY, name TEXT, data TEXT, t INTEGER)';
-const SQL_TSTATS = 'CREATE TABLE IF NOT EXISTS tk_tstats (id TEXT PRIMARY KEY, data TEXT NOT NULL, t INTEGER, by TEXT)';
-const SQL_CFG = 'CREATE TABLE IF NOT EXISTS tk_cfg (k TEXT PRIMARY KEY, v TEXT NOT NULL, t INTEGER)';
-const SQL_EVENT = "CREATE TABLE IF NOT EXISTS tk_event (id TEXT PRIMARY KEY, type TEXT NOT NULL, title TEXT, text TEXT, img TEXT, hp INTEGER DEFAULT 0, hp_now INTEGER DEFAULT 0, att INTEGER DEFAULT 3, rst INTEGER DEFAULT 3, prices TEXT, from_t INTEGER, to_t INTEGER, minl INTEGER DEFAULT 8, maxl INTEGER DEFAULT 10, state TEXT DEFAULT 'on', aw TEXT, t INTEGER)";
+// Таблицы, которые админка создаёт сама: импорт заводит их на новой базе, не дожидаясь, пока админ откроет вкладку.
+const ADMIN_TABLES = [['tk_cosdef', SQL_COSDEF], ['tk_tstats', SQL_TSTATS], ['tk_cfg', SQL_CFG], ['tk_event', SQL_EVENT]];
 // Строк на таблицу: дамп собирается в памяти изолята, поэтому большая таблица читается не целиком.
 // Берём на одну строку больше лимита, чтобы честно сказать в файле, что данные обрезаны.
 const DUMP_ROWS = 20000;
@@ -2226,8 +2226,7 @@ async function apiAdminRestore(req, env, json) {
   }
   if (total > RESTORE_ROWS) return json({ error: 'too_big', rows: total, limit: RESTORE_ROWS, bytes: RESTORE_BYTES }, 413);
   // таблицы админки: на новой базе их нет — создаём те, что есть в файле, иначе строки некуда возвращать
-  if (tabs.tk_cosdef) { try { await cosTable(env); } catch (e) { /* отчёт по таблице скажет no_table */ } }
-  for (const [t, sql] of [['tk_tstats', SQL_TSTATS], ['tk_cfg', SQL_CFG], ['tk_event', SQL_EVENT]])
+  for (const [t, sql] of ADMIN_TABLES)
     if (tabs[t]) { try { await env.DB.prepare(sql).run(); } catch (e) { /* отчёт по таблице скажет no_table */ } }
 
   const hash = await restoreHash(tabs);
