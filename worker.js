@@ -1479,7 +1479,7 @@ async function apiAdminCos(req, env, json) {
   }
   if (b.del) {
     const id = String(b.del);
-    if (!/^(fr|dc|bg|av|rl):[a-z0-9_]{1,16}$/.test(id) || COS[id]) return json({ error: 'bad_id' }, 400);
+    if (!/^(fr|dc|bg|av|rl|sg):[a-z0-9_]{1,16}$/.test(id) || COS[id]) return json({ error: 'bad_id' }, 400);
     await env.DB.prepare('DELETE FROM tk_cosdef WHERE id = ?1').bind(id).run();
     cosdCache = null; pubCache = null;
   }
