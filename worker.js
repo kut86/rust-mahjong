@@ -1260,6 +1260,8 @@ async function adminAuth(req, env, json) {
   const s = await session(req, env);
   if (!s) return { err: json({ error: 'unauthorized' }, 401) };
   if (!env.DB) return { err: json({ error: 'no_db' }, 503) };
+  const bm = (await banMap(env))[s.sid]; // забаненный админ теряет панель, даже если он в BOSS_ADMIN_IDS
+  if (bm) return { err: json({ error: 'banned', until: bm.until, reason: bm.reason }, 403) };
   if (!(await nickIsAdmin(env, s.sid))) return { err: json({ error: 'forbidden' }, 403) };
   let body = {};
   try { body = await req.json(); } catch (e) { /* пусто */ }
@@ -3402,7 +3404,13 @@ function cacheDrop(req, env) { try { if (env) kvDrop(env, ['tanks:wave', 'tanks:
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    if (env.DB && req.method !== 'OPTIONS') { const c = await cfgAll(env); if (Object.keys(c).length) env = { ...env, ...c, __base: env }; } // правки экономики из игры
+    // Адрес сайта запоминаем до подмешивания настроек: содержимое config.json не должно менять проверку источника запроса
+    const gameOrigin = String(env.GAME_ORIGIN || '').replace(/\/+$/, '');
+    if (env.DB && req.method !== 'OPTIONS') { // правки экономики из игры: только ключи из CFG_DEF, иначе config.json подменил бы GAME_ORIGIN, SESSION_SECRET и прочие переменные воркера
+      const c = await cfgAll(env), safe = {};
+      for (const k of Object.keys(c || {})) if (CFG_DEF[k]) safe[k] = c[k];
+      if (Object.keys(safe).length) env = { ...env, ...safe, __base: env };
+    }
     const cors = {
       'Access-Control-Allow-Origin': env.GAME_ORIGIN,
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
@@ -3423,6 +3431,12 @@ export default {
       if (env.DB && url.pathname.startsWith('/api/') && !/^\/api\/(me|support|admin\/|cosdefs|leaderboard|speed|tanks|seasons)/.test(url.pathname)) { // забаненному закрыт весь сайт, кроме связи с поддержкой
         const h = req.headers.get('Authorization') || '', sp = await verify(h.startsWith('Bearer ') ? h.slice(7) : '', env.SESSION_SECRET), bm = sp && sp.k === 's' ? (await banMap(env))[sp.sid] : null;
         if (bm) return json({ error: 'banned', until: bm.until, reason: bm.reason }, 403);
+      }
+      // Админка: только POST (кроме /api/admin/me) и только со своего сайта — чужая страница не дёрнет её от имени вошедшего админа
+      if (url.pathname.startsWith('/api/admin/')) {
+        const me = url.pathname === '/api/admin/me';
+        if (req.method !== 'POST' && !(me && req.method === 'GET')) return json({ error: 'method' }, 405, { Allow: me ? 'GET, POST' : 'POST' });
+        if (req.method === 'POST' && String(req.headers.get('Origin') || '').replace(/\/+$/, '') !== gameOrigin) return json({ error: 'bad_origin' }, 403);
       }
       switch (url.pathname) {
         case '/auth/steam': return steamStart(url);
