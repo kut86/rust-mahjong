@@ -604,9 +604,10 @@ function update(dt){camUpd();
   aimShow=0;
   if(p.aim>0){ // предмет 🎯: башню ведёт автоприцел, мышь, клик и пробел только стреляют
    const g=aimTarget(dt);if(g){aim=Math.atan2(g.y-p.y,g.x-p.x);aimShow=3}
+   if(!g||aimPen(g)<1){if((p.atp||0)<=0)p.atp=AIM_HOLD} // пробить некого — пауза автоогня, чтобы снаряды не уходили в броню впустую
    if(st.R){const v=vec(st.R,CTL.a);if(v.m>.25){aim=Math.atan2(v.y,v.x);fire=true;aimShow=1}} // на телефоне правый джойстик по-прежнему главнее
    else if(ms.down||keys[' '])fire=true;
-   if(aim!==null&&Math.abs(ad(p.t,aim))<.16)fire=true;
+   if(aim!==null&&(p.atp||0)<=0&&Math.abs(ad(p.t,aim))<.16)fire=true;
   }else{
    p.atg=null;
    if(st.R){const v=vec(st.R,CTL.a);if(v.m>.25){aim=Math.atan2(v.y,v.x);fire=true;aimShow=1}}
@@ -614,7 +615,7 @@ function update(dt){camUpd();
   }
   if(aim!==null)p.t=la(p.t,aim,dt*TKc.tt*(aimShow==3?1:CTL.a));else if(mm>.12)p.t=la(p.t,p.a,dt*2);
   p.cd-=dt;if((fire||p.bz>0)&&p.cd<=0){shoot(p,true,.03);p.cd=p.rate*(p.bz>0?BZ_RATE:1)}}
- p.rc=Math.max(0,p.rc-dt*S*3);p.fl-=dt;p.npT=(p.npT||0)-dt;p.nmT=(p.nmT||0)-dt;p.dbl=Math.max(0,p.dbl-dt);p.aim=Math.max(0,(p.aim||0)-dt);p.sh=Math.max(0,p.sh-dt);p.bz=Math.max(0,(p.bz||0)-dt);
+ p.rc=Math.max(0,p.rc-dt*S*3);p.atp=Math.max(0,(p.atp||0)-dt);p.fl-=dt;p.npT=(p.npT||0)-dt;p.nmT=(p.nmT||0)-dt;p.dbl=Math.max(0,p.dbl-dt);p.aim=Math.max(0,(p.aim||0)-dt);p.sh=Math.max(0,p.sh-dt);p.bz=Math.max(0,(p.bz||0)-dt);
  for(const k of pk){k.l-=dt;if(!over&&Math.hypot(k.x-p.x,k.y-p.y)<S*1.1&&!(k.t=='a'&&rtot(RK)>=TKc.cap)){k.l=0;if(k.t=='r')p.hp=Math.min(p.mhp,p.hp+350);else if(k.t=='d')p.dbl=10;else if(k.t=='a')give(k.n);else p.sh=8;spark(k.x,k.y);sfx(3);vib(15)}}pk=pk.filter(k=>k.l>0);
  for(const m of mn){m.l-=dt;m.a-=dt;if(m.a<=0&&!over&&Math.hypot(m.x-p.x,m.y-p.y)<S*.9){m.l=0;boom(m.x,m.y,.8);bl.push({x:p.x,y:p.y,vx:0,vy:0,own:false,life:.05,ed:m.d||250})}}mn=mn.filter(m=>m.l>0);
  for(const a of al){a.life-=dt;a.rc=Math.max(0,a.rc-dt*S*3);a.cd-=dt;let tg=null,bd=1e9;for(const e of en){const d=Math.hypot(e.x-a.x,e.y-a.y);if(d<bd){bd=d;tg=e}}
@@ -751,7 +752,7 @@ function portalDraw(){for(const q of pz){const u=1-q.t/q.m,o=Math.min(1,u*5),a=l
   if(u<.25){const f=1-u/.25;x.strokeStyle='rgba(255,255,255,'+f+')';x.lineWidth=S*.18*f+1;x.lineJoin='round';x.beginPath();q.bolt.forEach((c,i)=>i?x.lineTo(c[0],c[1]):x.moveTo(c[0],c[1]));x.stroke();x.strokeStyle='rgba(150,170,255,'+f*.7+')';x.lineWidth=S*.5*f+2;x.stroke()}}}
 // Предупреждение об атаке босса: красные лучи (Каратель: кольцо) или красная полоса (Штурмовик: рывок). Босс замирает на tw секунд, потом бьёт ровно туда, куда показано
 /* ===== Автоприцел (предмет 🎯) и чувствительность ===== */
-const AIM_T=60,AIM_RANGE=11; // секунд действия; дальность захвата в клетках
+const AIM_T=60,AIM_RANGE=11,AIM_SWAP=.36,AIM_HOLD=.6; // секунд действия; дальность захвата в клетках; гистерезис смены цели; пауза автоогня, когда пробить некого
 let CTL={m:1,a:1};try{const q=JSON.parse(localStorage.getItem('tk-ctl')||'{}');CTL.m=C(+q.m||1,.5,2.5);CTL.a=C(+q.a||1,.5,2.5)}catch(e){}
 function ctlSave(){try{localStorage.setItem('tk-ctl',JSON.stringify(CTL))}catch(e){}}
 function aimClear(a,b){const dx=b.x-a.x,dy=b.y-a.y,n=Math.ceil(Math.hypot(dx,dy)/(S*.4));for(let i=1;i<n;i++){const qx=a.x+dx*i/n,qy=a.y+dy*i/n;for(const o of ob)if(!o.dead&&qx>o.x&&qx<o.x+o.w&&qy>o.y&&qy<o.y+o.h)return false}return true}
@@ -766,10 +767,16 @@ function aimPick(){let best=null,ba=1e9,bd=1e9,alt=null,af=-1;for(const e of en)
   if(f>=1&&(ar<ba-.01||(Math.abs(ar-ba)<=.01&&d<bd))){ba=ar;bd=d;best=e}}
  return best||alt}
 // выбранную цель добиваем: новая берётся, только если прежняя убита, ушла из радиуса, закрыта стеной или её больше не пробить
-function aimTarget(dt){p.atT=(p.atT||0)-dt;const k=aimKami();if(k)return p.atg=k;
+// смена цели с гистерезисом: непробиваемую держим AIM_SWAP секунд, чтобы быстрый поворот её корпуса не перекидывал прицел туда-обратно
+function aimTarget(dt){const k=aimKami();if(k){p.atn=0;return p.atg=k}
+ p.atT=(p.atT||0)-dt;
  const keep=p.atg&&!p.atg.dead&&!p.atg.hide&&Math.hypot(p.atg.x-p.x,p.atg.y-p.y)<=S*AIM_RANGE&&aimClear(p,p.atg);
- if(p.atT>0&&keep){const n=aimPick();if(aimPen(p.atg)>=1||!n||aimPen(n)<1)return p.atg}
- p.atT=.12;return p.atg=aimPick()}
+ if(p.atT>0&&keep)return p.atg;
+ p.atT=.12;
+ if(keep&&aimPen(p.atg)>=1){p.atn=0;return p.atg}
+ const n=aimPick();
+ if(keep&&(!n||aimPen(n)<1||(p.atn=(p.atn||0)+.12)<AIM_SWAP))return p.atg;
+ p.atn=0;return p.atg=n}
 const WXN={'':'',rain:' · 🌧 Дождь',fog:' · 🌫 Туман',wind:' · 💨 Ветер'};
 function pickWx(){wx=null;WXS=1;wnd=0;if(wave<(TY.B.wf||4)||wave%5==0||Math.random()>=(TY.B.wx==null?.3:TY.B.wx))return;wx=['rain','fog','wind'][R(3)|0];if(wx=='rain')WXS=TY.B.ws||.85;if(wx=='wind')wnd=(Math.random()<.5?-1:1)*(TY.B.wd==null?3:TY.B.wd)*S}
 function wxDraw(){if(!wx||!started||over)return;const t=last/1000;x.save();
