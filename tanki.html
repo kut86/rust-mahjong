@@ -1320,11 +1320,14 @@ function adCfgLoadErr(e){const c=e&&e.error;
  return 'Ошибка: '+(c||'нет связи')}
 const adNote=h=>{ADNOTE=h;const g=document.querySelector('#adgm');if(g)g.innerHTML=h}; // шапка перерисовывается — пишем в новый узел и помним текст
 function adRedraw(note){const t=ADTAB;adOpen(t);if(note)adNote(note)} // после записи и публикации перерисовываем открытую вкладку: значения из новой рабочей копии
-function adCfgLost(lost){ // разделы cos и ach заменяются целиком: показываем, что исчезнет из рабочей копии
- const E0=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),K={cos:'украшения',ach:'достижения'},L=[];
- for(const p of Object.keys(K)){const l=(lost&&lost[p])||[];if(!l.length)continue;
-  L.push(K[p]+' — '+l.length+': '+l.slice(0,12).map(x=>E0(x.id)+(x.n?' «'+E0(x.n)+'»':'')).join(', ')+(l.length>12?' и ещё '+(l.length-12):''))}
- return L.length?'<div style="color:#ffb36b;margin-top:6px">⚠ Пропадёт из рабочей копии (этот раздел файл заменяет целиком): '+L.join('; ')+'</div>':''
+function adCfgLost(lost){ // разделы файла заменяются целиком: показываем, что исчезнет из рабочей копии
+ const E0=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),L=[];let hard=false,TN={};
+ try{for(const t of TANKS)TN[t.id]=t.n}catch(e){} // имена танков есть только в игре: воркер присылает коды
+ const nm=(g,x)=>g=='tank'?(TN[x.id]?TN[x.id]+' ('+x.id+')':x.id):g=='bot'?'Боты '+(CN[x.id[3]]||'')+' · ступень '+x.id.slice(4):(x.n?x.n+' ('+x.id+')':x.id);
+ for(const g of ['tank','bot','other','cfg','cos','ach']){const l=(lost&&lost[g])||[];if(!l.length)continue;
+  if(g!='cos'&&g!='ach')hard=true;
+  L.push({tank:'танки',bot:'боты',other:'прочие ТТХ',cfg:'цены',cos:'украшения',ach:'достижения'}[g]+' — '+l.length+': '+l.slice(0,8).map(x=>E0(nm(g,x))).join(', ')+(l.length>8?' и ещё '+(l.length-8):''))}
+ return L.length?'<div style="color:#ffb36b;margin-top:6px">⚠ Пропадёт из рабочей копии (эти разделы файл заменяет целиком): '+L.join('; ')+'.'+(hard?' ТТХ и цены после записи вернутся к заводским значениям, если в файле их нет.':'')+'</div>':''
 }
 function adCfgLoadDry(file,name){ // «Проверить файл»: ничего не пишем, только показываем, что изменится
  CFGF=null;CFGH='';adNote('Проверяю '+name+'…');

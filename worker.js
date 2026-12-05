@@ -2404,7 +2404,18 @@ async function apiAdminCfgLoad(req, env, json) {
     diff[p] = d;
   }
   const hash = await restoreHash(f);
-  if (b.dry) return json({ ok: true, dry: true, hash, parts: diff, v: b.file.v || 0 });
+  if (b.dry) { // разделы файла заменяются целиком (tstats, cfg, cos, ach): показываем, что именно пропадёт из рабочей копии
+    const lost = {}, add = (g, id, n) => { (lost[g] = lost[g] || []).push({ id, n: n || '' }); };
+    if (f.tstats) for (const id of Object.keys(cur.tstats)) if (f.tstats[id] === undefined) { // имя танка есть только в игре, панель подставит его по коду
+      if (/^bt:[lmh]\d{1,2}$/.test(id)) add('bot', id);
+      else if (/^[lmh]\d{1,2}[a-z]?$/.test(id)) add('tank', id);
+      else add('other', id);
+    }
+    if (f.cfg) for (const k of Object.keys(cur.cfg)) if (f.cfg[k] === undefined) add('cfg', k, CFG_DEF[k] ? CFG_DEF[k].l : '');
+    if (f.cos) for (const k of Object.keys(cur.cos)) if (f.cos[k] === undefined) add('cos', k, cur.cos[k].n);
+    if (f.ach) { const fa = Object.fromEntries(f.ach.map((x) => [x.id, x])); for (const k of Object.keys(cur.ach)) if (fa[k] === undefined) add('ach', k, cur.ach[k].t); }
+    return json({ ok: true, dry: true, hash, parts: diff, lost, v: b.file.v || 0 });
+  }
   if (String(b.expect || '') !== hash) return json({ error: 'changed', hash }, 409);
 
   const now = Date.now();
