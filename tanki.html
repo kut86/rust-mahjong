@@ -105,7 +105,7 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 @keyframes evb{0%,100%{opacity:0}4%{opacity:1}7%{opacity:0}10%{opacity:1}14%{opacity:0}}
 #ov>*,#evw .bx{zoom:var(--mz,1)}
 #wsel{scrollbar-color:rgba(160,200,255,.45) transparent}
-@media (min-width:900px){#evs{max-width:min(1120px,100%)}#evt{justify-content:safe center}#ov .evc{flex:0 1 330px;width:auto;min-width:250px}}
+@media (min-width:900px){#evs{max-width:min(1120px,100%)}#evt{justify-content:safe center}#ov .evc{flex:0 1 330px;width:auto;min-width:250px}#evt:has(.bg) .evc{flex:0 0 330px}}
 #wbh{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 54px);width:min(64vw,440px);display:none;pointer-events:none;z-index:3;font-weight:700;text-shadow:0 1px 3px #000}
 #wbh.on{display:block}#wbh .r1{display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px}
 #wbh .b{position:relative;height:14px;border-radius:8px;background:rgba(0,0,0,.55);overflow:hidden;margin-bottom:4px;border:1px solid rgba(255,255,255,.18)}
@@ -172,6 +172,8 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #evw .bt button:disabled{opacity:.5}
 #evw .ok{color:#8fd48a}#evw .no{color:#ff9a8a}
 @media (max-height:480px){#ov .evc{min-height:52px}#ov .evc.bg{min-height:84px;height:84px}#evt{padding:14px 18px}}
+#af-ip{width:min(84vw,330px);max-width:100%;height:96px;box-sizing:content-box;border-radius:18px;border:1px solid #3a4a6a;background:#0b1730 center/cover no-repeat;touch-action:none;cursor:crosshair}
+@media (max-height:480px){#af-ip{height:84px}}
 @media (prefers-reduced-motion:reduce){#ov .evc,#ov .evc .bz{animation:none}#ov .evc .bz{display:none}}
 </style>
 </head>
@@ -1793,7 +1795,7 @@ function adEvents(host,edit,mode){mode=mode||'n';const B=mode=='b';
  const F=(id,l,v,ty,ph)=>'<label>'+l+'</label><input id="'+id+'" type="'+(ty||'text')+'" step="any" value="'+String(v==null?'':v).replace(/"/g,'&quot;')+'" placeholder="'+(ph||'')+'" style="'+INP+'">';
  const form=e=>{const n=$('#adn');n.innerHTML='<div class="dh"><div><b>'+(e?(B?'Изменить босса':'Изменить объявление'):(B?'Новый мировой босс':'Новое объявление'))+'</b></div></div><div style="display:grid;grid-template-columns:1fr 130px;gap:6px 10px;align-items:center;text-align:left">'+
   F('af-title','Название',e?e.title:(B?'Мировой босс':''))+F('af-text','Текст',e?e.text:'')+(B&&!e?F('af-hp','Здоровье босса',100000,'number'):'')+
-  '<div style="grid-column:1/-1"><label>Картинка плашки (папка img/events)</label><div style="display:grid;grid-template-columns:1fr auto;gap:6px"><select id="af-img" style="'+INP+'"><option value="">— нет —</option></select><button id="af-imr" style="padding:8px 12px">↻</button></div><input id="af-imu" placeholder="или путь: img/events/… либо https://…" value="'+String(e&&e.img?e.img:'').replace(/"/g,'&quot;')+'" style="'+INP+';margin-top:6px"><div id="af-ip" style="margin-top:6px;width:330px;height:96px;max-width:100%;box-sizing:content-box;border-radius:18px;border:1px solid #3a4a6a;background:#0b1730 center/cover no-repeat;touch-action:none;cursor:crosshair;display:none"></div><small style="display:block;opacity:.7;margin-top:4px">Нажмите или проведите по предпросмотру — эта точка картинки попадёт в плашку. Картинку лучше шириной около 660 px.</small></div>'+
+  '<div style="grid-column:1/-1"><label>Картинка плашки (папка img/events)</label><div style="display:grid;grid-template-columns:1fr auto;gap:6px"><select id="af-img" style="'+INP+'"><option value="">— нет —</option></select><button id="af-imr" style="padding:8px 12px">↻</button></div><input id="af-imu" placeholder="или путь: img/events/… либо https://…" value="'+String(e&&e.img?e.img:'').replace(/"/g,'&quot;')+'" style="'+INP+';margin-top:6px"><div id="af-ip" style="margin-top:6px;display:none"></div><small style="display:block;opacity:.7;margin-top:4px">Нажмите или проведите по предпросмотру — эта точка картинки попадёт в плашку. Картинку лучше шириной около 660 px.</small></div>'+
   '<label>Кадр по X, %</label><input id="af-ix" type="number" step="1" min="0" max="100" value="'+Math.round(((e&&e.img_x!=null)?e.img_x:.5)*100)+'" style="'+INP+'">'+'<label>Кадр по Y, %</label><input id="af-iy" type="number" step="1" min="0" max="100" value="'+Math.round(((e&&e.img_y!=null)?e.img_y:.5)*100)+'" style="'+INP+'">'+
   F('af-days',e?'Завершить через, дней':'Длительность, дней',e?'':7,'number',e?'не менять':'')+F('af-del','Срок удаления, часов'+(B?' (после победы или окончания)':' (после окончания)'),e&&e.del_h!=null?e.del_h:'','number','24 по умолчанию')+(B?F('af-min','Танки от уровня',e?e.minl:8,'number')+F('af-max','Танки до уровня',e?e.maxl:10,'number')+
   F('af-att','Попыток в день',e?e.att:3,'number')+F('af-rst','Платных сбросов',e?e.rst:3,'number')+F('af-pr','Цены сбросов, 🪙',e&&e.prices?JSON.parse(e.prices).join(','):'','text','1000,1500,2250'):'')+
