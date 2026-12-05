@@ -3265,6 +3265,92 @@ async function apiAdminSup(req, env, json) {
     await admLog(env, adm, p.sid, 'resetprog', what.join(','), bid, 'копия №' + bid);
     return json({ ok: true, sid: p.sid, nick: p.nick, bid });
   }
+  if (b.pexp) { // \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441 \u0438\u0433\u0440\u043E\u043A\u0430 \u043E\u0434\u043D\u0438\u043C \u0444\u0430\u0439\u043B\u043E\u043C: \u0447\u0430\u0441\u0442\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u044F, \u0431\u0430\u043B\u0430\u043D\u0441 \u043C\u043E\u043D\u0435\u0442 \u0438 \u043F\u0440\u0435\u0434\u043C\u0435\u0442\u043E\u0432, \u044D\u043F\u043E\u0445\u0430
+    const pl = await who(b.pexp);
+    if (pl.error) return json({ error: pl.error }, 404);
+    await tkTables(env);
+    await invTables(env);
+    await supTables(env);
+    const sn = season(env, 'TANK_PROGRESS_SEASON'), sidp = sn + '|' + pl.sid;
+    const parts = (await env.DB.prepare('SELECT k, v FROM tk_part WHERE sid = ?1').bind(sidp).all()).results || [];
+    const led = await env.DB.prepare('SELECT COALESCE(SUM(d), 0) AS b FROM tk_ledger WHERE sid = ?1').bind(sidp).first();
+    const inv = (await env.DB.prepare("SELECT item, SUM(d) AS n FROM tk_inv_log WHERE sid = ?1 AND item <> 'daily' GROUP BY item").bind(sidp).all()).results || [];
+    const er = await env.DB.prepare('SELECT ep FROM sup_ep WHERE acc = ?1').bind(pl.sid).first();
+    const d = new Date(), pad = (x) => String(x).padStart(2, '0'), items = {};
+    for (const r of inv) if (Number(r.n) > 0) items[r.item] = Math.round(Number(r.n));
+    const out = {
+      v: 1, t: d.toISOString(), site: env.SITE_URL || '', acc: pl.sid, nick: pl.nick || '', season: sn, ep: (er && er.ep) || 0,
+      coins: Number(led && led.b) || 0, items,
+      parts: parts.map((r) => { let v = r.v; try { v = JSON.parse(r.v); } catch (e) { /* \u043F\u0443\u0441\u0442\u043E */ } return { k: r.k, v }; }),
+    };
+    const name = 'rust-mahjong-progress-' + pl.sid + '-' + d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + '.json';
+    return json(out, 200, { 'Content-Disposition': 'attachment; filename="' + name + '"', 'Cache-Control': 'no-store' });
+  }
+  if (b.pimp) { // \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441: \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043E\u0442\u043F\u0435\u0447\u0430\u0442\u043A\u043E\u043C, \u0437\u0430\u0442\u0435\u043C \u0437\u0430\u043C\u0435\u043D\u0430 \u0447\u0430\u0441\u0442\u0435\u0439, \u043C\u043E\u043D\u0435\u0442 \u0438 \u043F\u0440\u0435\u0434\u043C\u0435\u0442\u043E\u0432 \u0438 \u044D\u043F\u043E\u0445\u0430 +1
+    if (Number(req.headers.get('content-length') || 0) > 400000) return json({ error: 'too_big', bytes: 400000 }, 413);
+    await tkTables(env);
+    await invTables(env);
+    await supTables(env);
+    const f = b.pimp, bad = [];
+    if (!f || typeof f !== 'object' || Array.isArray(f) || !Array.isArray(f.parts)) return json({ error: 'bad_progress' }, 400);
+    if (f.parts.length > 20) return json({ error: 'bad_progress', bad: ['\u0447\u0430\u0441\u0442\u0435\u0439 \u0431\u043E\u043B\u044C\u0448\u0435 20'] }, 400);
+    const parts = [];
+    for (const x of f.parts) {
+      const k = String((x && x.k) || '');
+      if (!TK_PARTS.includes(k) && k !== 'ach') { bad.push(k || '?'); continue; }
+      let v = x && x.v;
+      if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { bad.push(k); continue; } }
+      if (!v || typeof v !== 'object' || Array.isArray(v)) { bad.push(k); continue; }
+      const s = JSON.stringify(v);
+      if (s.length > 30000) { bad.push(k + ' (\u0431\u043E\u043B\u044C\u0448\u043E\u0439)'); continue; }
+      if (parts.some((q) => q.k === k)) { bad.push(k + ' (\u043F\u043E\u0432\u0442\u043E\u0440)'); continue; }
+      parts.push({ k, v: s });
+    }
+    const coins = Math.max(0, Math.min(1e12, Math.round(Number(f.coins) || 0))), items = [];
+    const fi = f.items && typeof f.items === 'object' && !Array.isArray(f.items) ? f.items : {};
+    for (const k of Object.keys(fi)) {
+      if (!INV_ITEMS.includes(k)) { bad.push('\u043F\u0440\u0435\u0434\u043C\u0435\u0442 ' + k.slice(0, 16)); continue; }
+      const q = Math.max(0, Math.min(1e9, Math.round(Number(fi[k]) || 0)));
+      if (q) items.push({ item: k, n: q });
+    }
+    if (!parts.length && !coins && !items.length) bad.push('\u0432 \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 \u043D\u0438 \u0447\u0430\u0441\u0442\u0435\u0439, \u043D\u0438 \u043C\u043E\u043D\u0435\u0442, \u043D\u0438 \u043F\u0440\u0435\u0434\u043C\u0435\u0442\u043E\u0432');
+    if (bad.length) return json({ error: 'bad_progress', bad: bad.slice(0, 8) }, 400);
+    const pl = await who(b.who || f.acc);
+    if (pl.error) return json({ error: pl.error }, 404);
+    if (String(f.acc || '') && String(f.acc) !== pl.sid) return json({ error: 'acc_mismatch', acc: pl.sid }, 409);
+    const sn = season(env, 'TANK_PROGRESS_SEASON'), sidp = sn + '|' + pl.sid;
+    const led = await env.DB.prepare('SELECT COALESCE(SUM(d), 0) AS b FROM tk_ledger WHERE sid = ?1').bind(sidp).first();
+    const inv = (await env.DB.prepare("SELECT item, SUM(d) AS n FROM tk_inv_log WHERE sid = ?1 AND item <> 'daily' GROUP BY item").bind(sidp).all()).results || [];
+    const pc = await env.DB.prepare('SELECT COUNT(*) AS c FROM tk_part WHERE sid = ?1').bind(sidp).first();
+    const er = await env.DB.prepare('SELECT ep FROM sup_ep WHERE acc = ?1').bind(pl.sid).first();
+    const now = {}, have = {};
+    for (const r of inv) if (Number(r.n) > 0) now[r.item] = Math.round(Number(r.n));
+    for (const x of items) have[x.item] = x.n;
+    const hash = await restoreHash({ acc: pl.sid, parts, coins, items });
+    const rep = {
+      ok: true, dry: !!b.dry, hash, sid: pl.sid, nick: pl.nick || '',
+      from: typeof f.season === 'string' ? f.season.slice(0, 20) : '', season: sn,
+      ep: (er && er.ep) || 0, epFile: Math.max(0, Math.round(Number(f.ep) || 0)),
+      parts: parts.map((x) => x.k), partsNow: (pc && pc.c) || 0,
+      coins, coinsNow: Number(led && led.b) || 0, items: have, itemsNow: now,
+    };
+    if (b.dry) return json(rep);
+    if (!b.expect) return json({ ...rep, ok: false, error: 'expect_required' }, 400);
+    if (String(b.expect) !== hash) return json({ ...rep, ok: false, error: 'stale_progress' }, 409);
+    // \u0417\u0430\u043C\u0435\u043D\u0430, \u0430 \u043D\u0435 \u043D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u0438\u0435: \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u0430\u044F \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0442\u043E\u0433\u043E \u0436\u0435 \u0444\u0430\u0439\u043B\u0430 \u0434\u0430\u0451\u0442 \u0442\u043E\u0442 \u0436\u0435 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0438 \u0441\u043D\u043E\u0432\u0430 \u043F\u043E\u0434\u043D\u0438\u043C\u0430\u0435\u0442 \u044D\u043F\u043E\u0445\u0443
+    const st = [
+      env.DB.prepare('DELETE FROM tk_part WHERE sid = ?1').bind(sidp),
+      env.DB.prepare('DELETE FROM tk_ledger WHERE sid = ?1').bind(sidp),
+      env.DB.prepare('DELETE FROM tk_inv_log WHERE sid = ?1').bind(sidp),
+    ];
+    if (parts.length) st.push(env.DB.prepare('INSERT INTO tk_part (sid, k, rev, v) VALUES ' + parts.map((_, i) => '(?1, ?' + (i * 2 + 2) + ', 1, ?' + (i * 2 + 3) + ')').join(', ')).bind(sidp, ...parts.flatMap((x) => [x.k, x.v])));
+    if (coins > 0) st.push(env.DB.prepare("INSERT INTO tk_ledger (sid, op, d, t) VALUES (?1, 'snap', ?2, ?3)").bind(sidp, coins, Date.now()));
+    for (const x of items) st.push(env.DB.prepare("INSERT INTO tk_inv_log (sid, op, item, d, t) VALUES (?1, 'snap', ?2, ?3, ?4)").bind(sidp, x.item, x.n, Date.now()));
+    st.push(env.DB.prepare('INSERT INTO sup_ep (acc, ep) VALUES (?1, 1) ON CONFLICT(acc) DO UPDATE SET ep = ep + 1').bind(pl.sid));
+    await env.DB.batch(st);
+    await admLog(env, adm, pl.sid, 'progress', rep.from || sn, parts.length, '\u043C\u043E\u043D\u0435\u0442 ' + coins + ', \u043F\u0440\u0435\u0434\u043C\u0435\u0442\u043E\u0432 ' + items.length);
+    return json({ ...rep, dry: false, wrote: { parts: parts.length, coins, items: items.length, ep: rep.ep + 1 } });
+  }
   if (b.restore) { // вернуть данные из копии
     const r = await env.DB.prepare('SELECT * FROM sup_bak WHERE id = ?1').bind(Number(b.restore) || 0).first();
     if (!r) return json({ error: 'no_backup' }, 404);
