@@ -3345,6 +3345,9 @@ async function apiAdminSup(req, env, json) {
   if (b.pexp) { // \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441 \u0438\u0433\u0440\u043E\u043A\u0430 \u043E\u0434\u043D\u0438\u043C \u0444\u0430\u0439\u043B\u043E\u043C: \u0447\u0430\u0441\u0442\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u044F, \u0431\u0430\u043B\u0430\u043D\u0441 \u043C\u043E\u043D\u0435\u0442 \u0438 \u043F\u0440\u0435\u0434\u043C\u0435\u0442\u043E\u0432, \u044D\u043F\u043E\u0445\u0430
     const pl = await who(b.pexp);
     if (pl.error) return json({ error: pl.error }, 404);
+    const tl = await adminLevel(env, pl.sid); // выгрузка прогресса показывает данные игрока, поэтому уровни те же, что у сброса
+    if (tl >= 2) return json({ error: 'exp_owner' }, 400); // прогресс главного админа не выгружает никто, в том числе он сам
+    if (tl >= a.lvl) return json({ error: 'exp_admin' }, 400); // админ не выгружает прогресс админа своего уровня и выше
     await tkTables(env);
     await invTables(env);
     await supTables(env);
@@ -3394,6 +3397,9 @@ async function apiAdminSup(req, env, json) {
     if (bad.length) return json({ error: 'bad_progress', bad: bad.slice(0, 8) }, 400);
     const pl = await who(b.who || f.acc);
     if (pl.error) return json({ error: pl.error }, 404);
+    const tl = await adminLevel(env, pl.sid); // загрузка заменяет прогресс целиком, поэтому уровни те же, что у сброса
+    if (tl >= 2) return json({ error: 'imp_owner' }, 400); // прогресс главного админа не перезаписывает никто, в том числе он сам
+    if (tl >= a.lvl) return json({ error: 'imp_admin' }, 400); // админ не перезаписывает прогресс админа своего уровня и выше
     if (String(f.acc || '') && String(f.acc) !== pl.sid) return json({ error: 'acc_mismatch', acc: pl.sid }, 409);
     const sn = season(env, 'TANK_PROGRESS_SEASON'), sidp = sn + '|' + pl.sid;
     const led = await env.DB.prepare('SELECT COALESCE(SUM(d), 0) AS b FROM tk_ledger WHERE sid = ?1').bind(sidp).first();
@@ -3431,6 +3437,9 @@ async function apiAdminSup(req, env, json) {
   if (b.restore) { // вернуть данные из копии
     const r = await env.DB.prepare('SELECT * FROM sup_bak WHERE id = ?1').bind(Number(b.restore) || 0).first();
     if (!r) return json({ error: 'no_backup' }, 404);
+    const tl = await adminLevel(env, r.acc); // откат меняет те же данные, что и сброс, поэтому уровни те же
+    if (tl >= 2) return json({ error: 'back_owner' }, 400); // копию главного админа не возвращает никто, в том числе он сам
+    if (tl >= a.lvl) return json({ error: 'back_admin' }, 400); // админ не возвращает копию админа своего уровня и выше
     let d = {};
     try { d = JSON.parse(r.data); } catch (e) { return json({ error: 'bad_backup' }, 500); }
     await tkTables(env);
