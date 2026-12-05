@@ -1049,6 +1049,8 @@ async function bossTables(env) {
   try { await env.DB.prepare('ALTER TABLE tk_boss_day ADD COLUMN gx INTEGER DEFAULT 0').run(); } catch (e) { /* колонка уже есть */ }
   try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN del_h INTEGER').run(); } catch (e) { /* колонка уже есть */ } // срок показа после победы/окончания, часов (пусто = 24)
   try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN dead_t INTEGER').run(); } catch (e) { /* колонка уже есть */ } // когда босса победили
+  try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN img_x REAL').run(); } catch (e) { /* колонка уже есть */ } // кадр картинки плашки: точка по горизонтали, 0–1
+  try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN img_y REAL').run(); } catch (e) { /* колонка уже есть */ } // то же по вертикали
   bossReady = true;
 }
 const bossRate = (env) => Math.max(1, Number(env.BOSS_RATE) || 300);
@@ -1067,8 +1069,13 @@ function bossPrices(env, e) {
   if (!Array.isArray(a) || !a.length || a.some((v) => !(v > 0))) a = DEF_PRICES;
   return a.slice(0, 10).map((v) => Math.round(v));
 }
+// картинка события: путь в папке img/events репозитория (как у украшений) или старая внешняя https-ссылка
+const EV_IMG = /^img\/events\/[A-Za-z0-9_\-/.]{1,80}\.(png|webp|gif|jpe?g|svg)$/;
+const evImg = (v) => { const s = String(v || '').trim(); return (EV_IMG.test(s) && s.indexOf('..') < 0) || /^https:\/\/[^\s"'()<>\\]{4,290}$/.test(s) ? s : ''; };
+// кадр картинки плашки: точка (0–1), которая попадает в проценты background-position
+const evCrop = (v, d) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000 : d; };
 const evOut = (env, e) => ({
-  id: e.id, type: e.type, title: e.title, text: e.text, img: e.img || '', hp: e.hp, hpNow: e.hp_now, att: e.att, rst: e.rst,
+  id: e.id, type: e.type, title: e.title, text: e.text, img: e.img || '', imgX: evCrop(e.img_x, 0.5), imgY: evCrop(e.img_y, 0.5), hp: e.hp, hpNow: e.hp_now, att: e.att, rst: e.rst,
   prices: bossPrices(env, e), from: e.from_t, to: e.to_t, rate: bossRate(env), dayCap: e.type === 'boss' ? bossDayCap(env, e) : 0, min: e.minl, max: e.maxl, dead: e.type === 'boss' && e.hp_now <= 0,
 });
 const cmpAt = new Map(); // когда этот изолят последний раз сворачивал журнал аккаунта: чаще, чем раз в 10 минут, не сворачиваем (сама свёртка читает весь журнал)
@@ -1751,8 +1758,8 @@ async function bossAdmin(env, a) {
     const hp = type === 'boss' ? num(a.hp, 100000, 100, 100000000) : 0, id = (type === 'boss' ? 'b' : 'n') + now.toString(36);
     const minl = num(a.min, 8, 1, 10), maxl = num(a.max, 10, 1, 10);
     const prices = a.prices ? JSON.stringify(String(a.prices).split(',').map((v) => Math.round(Number(v))).filter((v) => v > 0).slice(0, 10)) : null;
-    await env.DB.prepare('INSERT INTO tk_event (id, type, title, text, img, hp, hp_now, att, rst, prices, from_t, to_t, minl, maxl, state, t, aw, del_h) VALUES (?1,?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?11,?12,?13,\'on\',?14,?15,?16)')
-      .bind(id, type, String(a.title || (type === 'boss' ? 'Мировой босс' : 'Объявление')).slice(0, 60), String(a.text || (type === 'boss' ? 'Общий враг для всего сервера. Каждый удар по боссу снимает часть его здоровья, а за нанесённый урон вы получаете золото.' : '')).slice(0, 600), (/^https:\/\/[^\s"'()<>\\]{4,290}$/.test(String(a.img || '')) ? String(a.img) : ''), hp, num(a.att, 3, 1, 50), num(a.rst, 3, 0, 10), prices, from, to, Math.min(minl, maxl), Math.max(minl, maxl), now, awClean(a.aw), a.del === undefined || a.del === '' ? null : num(a.del, 24, 0, 720)).run();
+    await env.DB.prepare('INSERT INTO tk_event (id, type, title, text, img, hp, hp_now, att, rst, prices, from_t, to_t, minl, maxl, state, t, aw, del_h, img_x, img_y) VALUES (?1,?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?11,?12,?13,\'on\',?14,?15,?16,?17,?18)')
+      .bind(id, type, String(a.title || (type === 'boss' ? 'Мировой босс' : 'Объявление')).slice(0, 60), String(a.text || (type === 'boss' ? 'Общий враг для всего сервера. Каждый удар по боссу снимает часть его здоровья, а за нанесённый урон вы получаете золото.' : '')).slice(0, 600), evImg(a.img), hp, num(a.att, 3, 1, 50), num(a.rst, 3, 0, 10), prices, from, to, Math.min(minl, maxl), Math.max(minl, maxl), now, awClean(a.aw), a.del === undefined || a.del === '' ? null : num(a.del, 24, 0, 720), evCrop(a.x, 0.5), evCrop(a.y, 0.5)).run();
     return { ok: true, id, type, hp, from, to };
   }
   if (act === 'hp') {
@@ -1785,6 +1792,9 @@ async function bossAdmin(env, a) {
     const add = (col, v) => { vals.push(v); sets.push(col + ' = ?' + vals.length); };
     if (a.title !== undefined) add('title', String(a.title).slice(0, 60) || (row.type === 'boss' ? 'Мировой босс' : 'Объявление'));
     if (a.text !== undefined) add('text', String(a.text).slice(0, 400));
+    if (a.img !== undefined) add('img', evImg(a.img)); // путь в img/events или старая https-ссылка; пусто — убрать картинку
+    if (a.x !== undefined && a.x !== '') add('img_x', evCrop(a.x, 0.5));
+    if (a.y !== undefined && a.y !== '') add('img_y', evCrop(a.y, 0.5));
     if (a.att !== undefined && a.att !== '') add('att', num(a.att, 3, 1, 50));
     if (a.rst !== undefined && a.rst !== '') add('rst', num(a.rst, 3, 0, 50));
     if (a.min !== undefined && a.min !== '') add('minl', num(a.min, 8, 1, 10));
@@ -1805,7 +1815,7 @@ async function bossAdmin(env, a) {
     await env.DB.prepare('UPDATE tk_event SET state = ?1 WHERE id = ?2').bind(st, row.id).run();
     return { ok: true, id: row.id, state: st };
   }
-  const rows = (await env.DB.prepare('SELECT id, type, title, text, hp, hp_now, att, rst, prices, minl, maxl, state, from_t, to_t, aw, del_h, dead_t FROM tk_event ORDER BY t DESC LIMIT 25').all()).results || [];
+  const rows = (await env.DB.prepare('SELECT id, type, title, text, img, img_x, img_y, hp, hp_now, att, rst, prices, minl, maxl, state, from_t, to_t, aw, del_h, dead_t FROM tk_event ORDER BY t DESC LIMIT 25').all()).results || [];
   return { events: rows };
 }
 async function bossAdminHttp(req, url, env) {
