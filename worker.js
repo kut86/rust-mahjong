@@ -1222,13 +1222,11 @@ async function apiAdminConfig(req, env, json) { // рабочая копия н�
 // Публикация настроек одной кнопкой: воркер собирает config.json из рабочей копии и коммитит в репозиторий сайта (GitHub Contents API)
 // Нужен секрет GITHUB_TOKEN (fine-grained токен с правом Contents: Read and write на один этот репозиторий). Репозиторий берётся из GAME_URL (https://<владелец>.github.io/<репо>/); при необходимости задаётся GITHUB_REPO = владелец/репо, ветка GITHUB_BRANCH (по умолчанию main).
 function b64utf8(s) { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i += 8192) o += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return btoa(o); }
-async function apiAdminPublish(req, env, json) {
-  const a = await adminAuth(req, env, json);
-  if (a.err) return a.err;
-  if (!env.GITHUB_TOKEN) return json({ error: 'no_token' }, 400);
+async function publishNow(env) { // собрать config.json из рабочей копии и закоммитить его в репозиторий сайта
+  if (!env.GITHUB_TOKEN) return { error: 'no_token', status: 400 };
   let repo = String(env.GITHUB_REPO || '').trim();
   if (!repo) { try { const u = new URL(String(env.GAME_URL || '').split('#')[0]); const o = u.hostname.split('.')[0], n = u.pathname.split('/').filter(Boolean)[0]; if (u.hostname.endsWith('.github.io') && n) repo = o + '/' + n; } catch (e) { /* ниже ошибка */ } }
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return json({ error: 'no_repo' }, 400);
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return { error: 'no_repo', status: 400 };
   const branch = String(env.GITHUB_BRANCH || 'main').trim() || 'main', path = 'config.json';
   const ts = await tsWork(env), cfg = await cfgWork(env), cos = await cosWork(env), ach = await achWork(env), v = Date.now();
   const text = JSON.stringify({ v, tstats: ts, cfg, cos: cos || {}, ach, builtin: COS });
@@ -1238,18 +1236,25 @@ async function apiAdminPublish(req, env, json) {
   for (let i = 0; i < 2; i++) { // второй заход — если файл успели изменить между чтением и записью
     let sha;
     const g = await fetch(api + '?ref=' + encodeURIComponent(branch), { headers: hd });
-    if (g.ok) { try { sha = (await g.json()).sha; } catch (e) { /* без sha */ } } else if (g.status !== 404) return json({ error: 'github_' + g.status }, 502);
+    if (g.ok) { try { sha = (await g.json()).sha; } catch (e) { /* без sha */ } } else if (g.status !== 404) return { error: 'github_' + g.status, status: 502 };
     const body = { message: 'Настройки из админки', content: b64utf8(text), branch };
     if (sha) body.sha = sha;
     const p = await fetch(api, { method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, hd), body: JSON.stringify(body) });
     st = p.status;
     if (p.ok) {
       pubCache = { ts, cfg, cos: cos || {}, ach: ach.length ? ach : null, v, src: 'file' }; pubAt = Date.now(); // сервер сразу работает по новым настройкам, не ждёт обновления сайта
-      return json({ ok: true, v, tstats: ts, cfg, cos: cos || {} });
+      return { ok: true, v, tstats: ts, cfg, cos: cos || {} };
     }
     if (st !== 409 && st !== 422) break;
   }
-  return json({ error: 'github_' + st }, 502);
+  return { error: 'github_' + st, status: 502 };
+}
+async function apiAdminPublish(req, env, json) {
+  const a = await adminAuth(req, env, json);
+  if (a.err) return a.err;
+  const r = await publishNow(env);
+  if (r.error) return json({ error: r.error }, r.status || 502);
+  return json(r);
 }
 async function adminAuth(req, env, json) {
   const s = await session(req, env);
@@ -1593,74 +1598,7 @@ async function apiAdminEvent(req, env, json) { // те же действия, ч
   for (const k of Object.keys(a.body || {})) b[k] = typeof a.body[k] === 'number' ? String(a.body[k]) : a.body[k];
   return json(await bossAdmin(env, b));
 }
-async function apiAdminTank(req, env, json) {
-  const a = await adminAuth(req, env, json);
-  if (a.err) return a.err;
-  const raw = String(a.body.id || '');
-  const id = raw.startsWith('ty:') || raw.startsWith('bs:') ? raw : raw.toLowerCase(); // у типов врагов код с заглавной буквой (ty:Z), у танков строчный
-  const isBot = /^bt:[lmh]\d{1,2}$/.test(id) || /^bb:([1-9]|10)$/.test(id), isTy = /^ty:[sQnMhZRBWK]$/.test(id), isMp = /^mp:[gtek][23]$/.test(id), isEc = id === 'ec:main', isBs = /^bs:[sQnMhZRBWK]$/.test(id), isSd = /^sd:[lmh]\d{1,2}[a-z]?$/.test(id); // bt: — ТТХ врагов по классу и ступени, ty: — тип врага или мировой босс; всё отдельно от танков игрока
-  if (!isBot && !isTy && !isMp && !isEc && !isBs && !isSd && !/^[lmh]\d{1,2}[a-z]?$/.test(id)) return json({ error: 'bad_tank' }, 400);
-  await tsTables(env);
-  if (a.body.reset) {
-    await env.DB.prepare('DELETE FROM tk_tstats WHERE id = ?1').bind(id).run();
-  } else {
-    const cur = (await tsWork(env))[id] || {}, set = a.body.set || {}, out = { ...cur };
-    for (const k of Object.keys(set)) {
-      if (isSd) { // скины танка: set = { <id скина>: { n, c, f, pv, im, p, g, o } | null }; null — удалить созданный скин или вернуть базовому заводские значения
-        if (!/^[a-z][a-z0-9]{0,5}$/.test(k)) continue;
-        const v = set[k];
-        if (!v || typeof v !== 'object') { delete out[k]; continue; }
-        const rec = {}, hex = (x) => /^#[0-9a-fA-F]{6}$/.test(String(x || '')), path = (x) => { const s = String(x || '').trim(); return !s || (s.length <= 90 && !s.includes('..') && /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_.-]+){0,6}$/.test(s)); };
-        const n = String(v.n == null ? '' : v.n).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 24);
-        if (n) rec.n = n;
-        if (v.c) { if (!hex(v.c)) return json({ error: 'bad_value', key: 'c' }, 400); rec.c = String(v.c).toLowerCase(); }
-        if (v.f) { if (!hex(v.f)) return json({ error: 'bad_value', key: 'f' }, 400); rec.f = String(v.f).toLowerCase(); }
-        for (const f of ['pv', 'hp', 'tp', 'im']) { if (!path(v[f])) return json({ error: 'bad_value', key: f }, 400); const s = String(v[f] || '').trim(); if (s) rec[f] = s; }
-        if (v.z !== undefined && v.z !== '' && v.z !== null) { const q = Number(v.z); if (!Number.isFinite(q) || q < 0.3 || q > 3) return json({ error: 'bad_value', key: 'z' }, 400); if (q !== 1) rec.z = Math.round(q * 100) / 100; }
-        if (v.p !== undefined && v.p !== '' && v.p !== null) { const q = Number(v.p); if (!Number.isFinite(q) || q < 0 || q > 1e7) return json({ error: 'bad_value', key: 'p' }, 400); rec.p = Math.round(q); }
-        if (v.g !== undefined && v.g !== '' && v.g !== null) rec.g = Number(v.g) === 1 ? 1 : 0;
-        if (v.o !== undefined && v.o !== '' && v.o !== null) rec.o = Number(v.o) === 1 ? 1 : 0;
-        if (!['d', 'n', 'b', 'v'].includes(k) && !rec.n) return json({ error: 'bad_value', key: 'n' }, 400); // у нового скина обязательно название
-        if (k === 'g' && (rec.p !== undefined || rec.g !== undefined || rec.o !== undefined)) { delete rec.p; delete rec.g; delete rec.o; } // базовый «Зелёный» всегда бесплатный и виден
-        if (Object.keys(rec).length) out[k] = rec; else delete out[k];
-        if (Object.keys(out).length > 12) return json({ error: 'too_many' }, 400);
-        continue;
-      }
-      if (isBs) { // скин врага по ступеням: t1…t10 = папка с картинками внутри img/tanks/ (например enemy/light/t1)
-        const zm = /^z(\d+)$/.exec(k); // zN — множитель размера картинки для ступени/варианта N
-        if (zm) {
-          if (!(id === 'bs:W' ? /^1$/ : id === 'bs:B' ? /^[1-3]$/ : /^([1-9]|10)$/).test(zm[1])) continue;
-          if (set[k] === '' || set[k] === null || set[k] === undefined) { delete out[k]; continue; }
-          const q = Number(set[k]); if (!Number.isFinite(q) || q < 0.3 || q > 3) return json({ error: 'bad_value', key: k }, 400);
-          if (q === 1) delete out[k]; else out[k] = Math.round(q * 100) / 100;
-          continue;
-        }
-        if (!(id === 'bs:W' ? /^t1$/ : id === 'bs:B' ? /^t[1-3]$/ : /^t([1-9]|10)$/).test(k)) continue; // у босса волны три варианта (Штурмовик, Каратель, Командир), у мирового босса один
-        const v = String(set[k] == null ? '' : set[k]).trim();
-        if (!v) { delete out[k]; continue; }
-        if (v.length > 80 || v.includes('..') || !/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_.-]+){0,5}$/.test(v)) return json({ error: 'bad_value', key: k }, 400);
-        out[k] = v; continue;
-      }
-      if (/^gc[1-3]$/.test(k) && !isBot && !isTy && !isMp) { // подпись калибра орудия (уровень 1–3): «76 мм», «76 мм Ф-34»; число в начале — калибр в мм
-        const lb = String(set[k] || '').trim().slice(0, 20), mm = parseFloat(lb.replace(',', '.'));
-        if (!lb) { delete out[k]; continue; }
-        if (!Number.isFinite(mm) || mm < 5 || mm > 500) return json({ error: 'bad_value', key: k }, 400);
-        out[k] = lb; continue;
-      }
-      if (k === 'n' && !isMp) { const n = String(set.n || '').trim().slice(0, 24); if (n) out.n = n; else delete out.n; continue; }
-      const rg = isEc ? EC_KEYS[k] : isMp ? MP_KEYS[id[3]][k] : isTy ? TY_KEYS[k] : TS_KEYS[k];
-      if (!rg) continue;
-      if (set[k] === null || set[k] === '') { delete out[k]; continue; }
-      const v = Number(set[k]);
-      if (!Number.isFinite(v)) return json({ error: 'bad_value', key: k }, 400);
-      out[k] = Math.round(Math.min(rg[1], Math.max(rg[0], v)) * 1000) / 1000;
-    }
-    if (Object.keys(out).length) await env.DB.prepare('INSERT INTO tk_tstats (id, data, t, by) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET data = excluded.data, t = excluded.t, by = excluded.by').bind(id, JSON.stringify(out), Date.now(), a.s.sid).run();
-    else await env.DB.prepare('DELETE FROM tk_tstats WHERE id = ?1').bind(id).run();
-  }
-  pubCache = null;
-  return json({ ok: true, stats: await tsWork(env) });
-}
+
 // Потолок урона за попытку: урон в секунду танка × множитель (боеприпасы, модули, навыки) × время боя (не больше BOSS_MAX_SEC)
 async function bossCap(env, tank, sec) {
   const m = /^([lmh])(\d{1,2})/.exec(tank), base = m && BOSS_TANK[m[1] + m[2]];
@@ -2303,6 +2241,184 @@ async function apiAdminRestore(req, env, json) {
   if (done.has('tk_cosdef')) { cosdCache = null; pubCache = null; }
   if (done.has('tk_cfg') || done.has('tk_tstats')) pubCache = null;
   return json({ ...out, dry: false, wrote });
+}
+
+const tsIdOk = (id) => /^bt:[lmh]\d{1,2}$/.test(id) || /^bb:([1-9]|10)$/.test(id) || /^ty:[sQnMhZRBWK]$/.test(id) || /^mp:[gtek][23]$/.test(id) || id === 'ec:main' || /^bs:[sQnMhZRBWK]$/.test(id) || /^sd:[lmh]\d{1,2}[a-z]?$/.test(id) || /^[lmh]\d{1,2}[a-z]?$/.test(id);
+// \u041F\u0440\u0430\u0432\u043A\u0438 \u043F\u043E\u043B\u0435\u0439 \u043E\u0434\u043D\u043E\u0439 \u0441\u0442\u0440\u043E\u043A\u0438 \u0422\u0422\u0425 \u043F\u043E\u0432\u0435\u0440\u0445 cur: {out} \u0438\u043B\u0438 {error}. \u0422\u0435 \u0436\u0435 \u043F\u0440\u0430\u0432\u0438\u043B\u0430 \u0443 \u0440\u0435\u0434\u0430\u043A\u0442\u043E\u0440\u0430 \u0442\u0430\u043D\u043A\u0430 \u0438 \u0443 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0438 config.json.
+function tsApplySet(id, cur, set) {
+  const isBot = /^bt:[lmh]\d{1,2}$/.test(id) || /^bb:([1-9]|10)$/.test(id), isTy = /^ty:[sQnMhZRBWK]$/.test(id), isMp = /^mp:[gtek][23]$/.test(id), isEc = id === 'ec:main', isBs = /^bs:[sQnMhZRBWK]$/.test(id), isSd = /^sd:[lmh]\d{1,2}[a-z]?$/.test(id); // bt: — ТТХ врагов по классу и ступени, ty: — тип врага или мировой босс; всё отдельно от танков игрока
+  const out = { ...cur }, fail = (key) => ({ error: key ? { error: 'bad_value', key } : { error: 'too_many' } });
+  for (const k of Object.keys(set)) {
+    if (isSd) { // скины танка: set = { <id скина>: { n, c, f, pv, im, p, g, o } | null }; null — удалить созданный скин или вернуть базовому заводские значения
+      if (!/^[a-z][a-z0-9]{0,5}$/.test(k)) continue;
+      const v = set[k];
+      if (!v || typeof v !== 'object') { delete out[k]; continue; }
+      const rec = {}, hex = (x) => /^#[0-9a-fA-F]{6}$/.test(String(x || '')), path = (x) => { const s = String(x || '').trim(); return !s || (s.length <= 90 && !s.includes('..') && /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_.-]+){0,6}$/.test(s)); };
+      const n = String(v.n == null ? '' : v.n).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 24);
+      if (n) rec.n = n;
+      if (v.c) { if (!hex(v.c)) return fail('c'); rec.c = String(v.c).toLowerCase(); }
+      if (v.f) { if (!hex(v.f)) return fail('f'); rec.f = String(v.f).toLowerCase(); }
+      for (const f of ['pv', 'hp', 'tp', 'im']) { if (!path(v[f])) return fail(f); const s = String(v[f] || '').trim(); if (s) rec[f] = s; }
+      if (v.z !== undefined && v.z !== '' && v.z !== null) { const q = Number(v.z); if (!Number.isFinite(q) || q < 0.3 || q > 3) return fail('z'); if (q !== 1) rec.z = Math.round(q * 100) / 100; }
+      if (v.p !== undefined && v.p !== '' && v.p !== null) { const q = Number(v.p); if (!Number.isFinite(q) || q < 0 || q > 1e7) return fail('p'); rec.p = Math.round(q); }
+      if (v.g !== undefined && v.g !== '' && v.g !== null) rec.g = Number(v.g) === 1 ? 1 : 0;
+      if (v.o !== undefined && v.o !== '' && v.o !== null) rec.o = Number(v.o) === 1 ? 1 : 0;
+      if (!['d', 'n', 'b', 'v'].includes(k) && !rec.n) return fail('n'); // у нового скина обязательно название
+      if (k === 'g' && (rec.p !== undefined || rec.g !== undefined || rec.o !== undefined)) { delete rec.p; delete rec.g; delete rec.o; } // базовый «Зелёный» всегда бесплатный и виден
+      if (Object.keys(rec).length) out[k] = rec; else delete out[k];
+      if (Object.keys(out).length > 12) return fail();
+      continue;
+    }
+    if (isBs) { // скин врага по ступеням: t1…t10 = папка с картинками внутри img/tanks/ (например enemy/light/t1)
+      const zm = /^z(\d+)$/.exec(k); // zN — множитель размера картинки для ступени/варианта N
+      if (zm) {
+        if (!(id === 'bs:W' ? /^1$/ : id === 'bs:B' ? /^[1-3]$/ : /^([1-9]|10)$/).test(zm[1])) continue;
+        if (set[k] === '' || set[k] === null || set[k] === undefined) { delete out[k]; continue; }
+        const q = Number(set[k]); if (!Number.isFinite(q) || q < 0.3 || q > 3) return fail(k);
+        if (q === 1) delete out[k]; else out[k] = Math.round(q * 100) / 100;
+        continue;
+      }
+      if (!(id === 'bs:W' ? /^t1$/ : id === 'bs:B' ? /^t[1-3]$/ : /^t([1-9]|10)$/).test(k)) continue; // у босса волны три варианта (Штурмовик, Каратель, Командир), у мирового босса один
+      const v = String(set[k] == null ? '' : set[k]).trim();
+      if (!v) { delete out[k]; continue; }
+      if (v.length > 80 || v.includes('..') || !/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_.-]+){0,5}$/.test(v)) return fail(k);
+      out[k] = v; continue;
+    }
+    if (/^gc[1-3]$/.test(k) && !isBot && !isTy && !isMp) { // подпись калибра орудия (уровень 1–3): «76 мм», «76 мм Ф-34»; число в начале — калибр в мм
+      const lb = String(set[k] || '').trim().slice(0, 20), mm = parseFloat(lb.replace(',', '.'));
+      if (!lb) { delete out[k]; continue; }
+      if (!Number.isFinite(mm) || mm < 5 || mm > 500) return fail(k);
+      out[k] = lb; continue;
+    }
+    if (k === 'n' && !isMp) { const n = String(set.n || '').trim().slice(0, 24); if (n) out.n = n; else delete out.n; continue; }
+    const rg = isEc ? EC_KEYS[k] : isMp ? MP_KEYS[id[3]][k] : isTy ? TY_KEYS[k] : TS_KEYS[k];
+    if (!rg) continue;
+    if (set[k] === null || set[k] === '') { delete out[k]; continue; }
+    const v = Number(set[k]);
+    if (!Number.isFinite(v)) return fail(k);
+    out[k] = Math.round(Math.min(rg[1], Math.max(rg[0], v)) * 1000) / 1000;
+  }
+  return { out };
+}
+async function apiAdminTank(req, env, json) {
+  const a = await adminAuth(req, env, json);
+  if (a.err) return a.err;
+  const raw = String(a.body.id || '');
+  const id = raw.startsWith('ty:') || raw.startsWith('bs:') ? raw : raw.toLowerCase(); // \u0443 \u0442\u0438\u043F\u043E\u0432 \u0432\u0440\u0430\u0433\u043E\u0432 \u043A\u043E\u0434 \u0441 \u0437\u0430\u0433\u043B\u0430\u0432\u043D\u043E\u0439 \u0431\u0443\u043A\u0432\u043E\u0439 (ty:Z), \u0443 \u0442\u0430\u043D\u043A\u043E\u0432 \u0441\u0442\u0440\u043E\u0447\u043D\u044B\u0439
+  if (!tsIdOk(id)) return json({ error: 'bad_tank' }, 400);
+  await tsTables(env);
+  if (a.body.reset) {
+    await env.DB.prepare('DELETE FROM tk_tstats WHERE id = ?1').bind(id).run();
+  } else {
+    const r = tsApplySet(id, (await tsWork(env))[id] || {}, a.body.set || {});
+    if (r.error) return json(r.error, 400);
+    if (Object.keys(r.out).length) await env.DB.prepare('INSERT INTO tk_tstats (id, data, t, by) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET data = excluded.data, t = excluded.t, by = excluded.by').bind(id, JSON.stringify(r.out), Date.now(), a.s.sid).run();
+    else await env.DB.prepare('DELETE FROM tk_tstats WHERE id = ?1').bind(id).run();
+  }
+  pubCache = null;
+  return json({ ok: true, stats: await tsWork(env) });
+}
+// ===== Загрузка config.json из файла: проверка без записи и запись по отпечатку, как у бэкапа =====
+// Файл — тот, что отдаёт «Скачать»: {tstats, cfg, cos, ach}. Раздела, которого в файле нет, не трогаем.
+const jso = (o) => { // одинаковый порядок ключей: сравниваем содержимое, а не порядок записи
+  if (Array.isArray(o)) return '[' + o.map(jso).join(',') + ']';
+  if (o && typeof o === 'object') return '{' + Object.keys(o).sort().map((k) => JSON.stringify(k) + ':' + jso(o[k])).join(',') + '}';
+  return JSON.stringify(o === undefined ? null : o);
+};
+
+function cfgLoadClean(file) { // разделы файла → очищенные значения; null — файл не той формы
+  if (!file || typeof file !== 'object' || Array.isArray(file)) return null;
+  const parts = {}, bad = [];
+  if (file.tstats !== undefined) {
+    if (!file.tstats || typeof file.tstats !== 'object' || Array.isArray(file.tstats)) return null;
+    const m = {};
+    for (const id of Object.keys(file.tstats)) { // те же правила, что у редактора танка
+      const v = file.tstats[id], r = tsIdOk(id) && v && typeof v === 'object' && !Array.isArray(v) ? tsApplySet(id, {}, v) : null;
+      if (!r || r.error || !Object.keys(r.out).length) { bad.push('ТТХ ' + id + (r && r.error ? ' (' + r.error.key + ')' : '')); continue; }
+      m[id] = r.out;
+    }
+    parts.tstats = m;
+  }
+  if (file.cfg !== undefined) {
+    if (!file.cfg || typeof file.cfg !== 'object' || Array.isArray(file.cfg)) return null;
+    const m = {};
+    for (const k of Object.keys(file.cfg)) {
+      if (!CFG_DEF[k]) continue; // ключ из другой версии — пропускаем
+      const raw = file.cfg[k];
+      if (raw === null || String(raw).trim() === '') continue; // пусто = значение по умолчанию
+      const v = cfgClean(k, raw);
+      if (v === null) { bad.push('Цены ' + k); continue; }
+      m[k] = v;
+    }
+    parts.cfg = m;
+  }
+  if (file.cos !== undefined) {
+    if (!file.cos || typeof file.cos !== 'object' || Array.isArray(file.cos)) return null;
+    const m = {};
+    for (const id of Object.keys(file.cos)) {
+      const x = file.cos[id], mm = /^(fr|dc|bg|av|rl|sg):([a-z0-9_]{1,16})$/.exec(id);
+      if (!mm || !x || typeof x !== 'object' || Array.isArray(x)) { bad.push('Украшения ' + id); continue; }
+      const name = String(x.n == null ? '' : x.n).trim().slice(0, 40);
+      if (!name) { bad.push('Украшения ' + id); continue; }
+      const src = x.d && typeof x.d === 'object' && !Array.isArray(x.d) ? x.d : x; // в файле данные лежат во вложенном d
+      const d = {};
+      for (const k of Object.keys(src)) if (k !== 'n' && k !== 'd') d[k] = src[k];
+      m[id] = { n: name, d: cosClean(mm[1], d) };
+    }
+    parts.cos = m;
+  }
+  if (file.ach !== undefined) {
+    if (!Array.isArray(file.ach)) return null;
+    const l = [];
+    for (const x of file.ach) { const o = achClean(x); if (!o) { bad.push('Достижения ' + String((x && x.id) || '').slice(0, 20)); continue; } l.push(o); }
+    parts.ach = achSort(l);
+  }
+  return { parts, bad };
+}
+async function rowsPut(env, head, rows, cols) { // D1: не больше 100 параметров на запрос, поэтому строками пачками
+  if (!rows.length) return;
+  const per = Math.max(1, Math.floor(100 / cols));
+  for (let i = 0; i < rows.length; i += per) {
+    const part = rows.slice(i, i + per);
+    const ph = part.map((r, n) => '(' + r.map((_, q) => '?' + (n * cols + q + 1)).join(',') + ')').join(',');
+    await env.DB.prepare(head + ph).bind(...part.flat()).run();
+  }
+}
+async function apiAdminCfgLoad(req, env, json) {
+  if (Number(req.headers.get('content-length') || 0) > RESTORE_BYTES) return json({ error: 'too_big', limit: RESTORE_BYTES }, 413);
+  const a = await adminAuth(req, env, json);
+  if (a.err) return a.err;
+  const b = a.body || {}, res = cfgLoadClean(b.file);
+  if (!res) return json({ error: 'bad_file' }, 400);
+  if (res.bad.length) return json({ error: 'bad_file', bad: res.bad.slice(0, 8), more: Math.max(0, res.bad.length - 8) }, 400);
+  const f = res.parts;
+  if (!Object.keys(f).length) return json({ error: 'empty' }, 400);
+  await tsTables(env);
+  const cur = { tstats: await tsWork(env), cfg: await cfgWork(env), cos: await cosWork(env), ach: await achWork(env) };
+  cur.ach = Object.fromEntries(cur.ach.map((x) => [x.id, x]));
+  const diff = {};
+  for (const p of Object.keys(f)) {
+    const filePart = p === 'ach' ? Object.fromEntries(f.ach.map((x) => [x.id, x])) : f[p], d = { add: 0, chg: 0, del: 0, same: 0 };
+    for (const k of Object.keys(filePart)) { if (cur[p][k] === undefined) d.add++; else if (jso(filePart[k]) === jso(cur[p][k])) d.same++; else d.chg++; }
+    for (const k of Object.keys(cur[p])) if (filePart[k] === undefined) d.del++;
+    diff[p] = d;
+  }
+  const hash = await restoreHash(f);
+  if (b.dry) return json({ ok: true, dry: true, hash, parts: diff, v: b.file.v || 0 });
+  if (String(b.expect || '') !== hash) return json({ error: 'changed', hash }, 409);
+
+  const now = Date.now();
+  if (f.tstats) { await env.DB.prepare('DELETE FROM tk_tstats').run(); await rowsPut(env, 'INSERT INTO tk_tstats (id, data, t, by) VALUES ', Object.keys(f.tstats).map((id) => [id, JSON.stringify(f.tstats[id]), now, a.s.sid]), 4); }
+  if (f.cfg) { await env.DB.prepare('DELETE FROM tk_cfg').run(); await rowsPut(env, 'INSERT INTO tk_cfg (k, v, t) VALUES ', Object.keys(f.cfg).map((k) => [k, f.cfg[k], now]), 3); }
+  if (f.cos) { await cosTable(env); await env.DB.prepare('DELETE FROM tk_cosdef').run(); await rowsPut(env, 'INSERT INTO tk_cosdef (id, name, data, t) VALUES ', Object.keys(f.cos).map((id) => [id, f.cos[id].n, JSON.stringify(f.cos[id].d), now]), 4); }
+  if (f.ach) { await achWork(env); await env.DB.prepare('DELETE FROM tk_achdef').run(); await env.DB.prepare("INSERT INTO tk_achdef (id, data, t) VALUES ('_init', '{}', ?1)").bind(now).run(); await rowsPut(env, 'INSERT INTO tk_achdef (id, data, t) VALUES ', f.ach.map((x) => [x.id, JSON.stringify(x), now]), 3); }
+  cosdCache = null; achCache = null; pubCache = null; // админка и страницы сразу берут новые значения
+
+  const out = { ok: true, hash, parts: diff, tstats: await tsWork(env), cfg: await cfgWork(env), cos: await cosWork(env), ach: await achWork(env) };
+  if (!b.publish) return json(out);
+  const p = await publishNow(env);
+  if (p.error) return json({ error: p.error }, p.status || 502);
+  return json({ ...out, published: true, v: p.v });
 }
 
 async function payYoomoney(req, env) {
@@ -3243,6 +3359,7 @@ export default {
         case '/api/admin/pay': return await apiAdminPay(req, env, json);
         case '/api/admin/dump': return await apiAdminDump(req, env, json);
         case '/api/admin/restore': return await apiAdminRestore(req, env, json);
+        case '/api/admin/cfgload': return await apiAdminCfgLoad(req, env, json);
         case '/api/support': return await apiSupport(req, env, json);
         case '/api/tk/skin': return await apiTkSkin(req, env, json);
         case '/api/tk/ach': return await apiTkAch(req, env, json);
