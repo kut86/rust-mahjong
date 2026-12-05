@@ -94,7 +94,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
   <button class="alt" id="lb">Рейтинг</button>
 </header>
 <div id="stage"><div id="board"></div></div>
-<div id="authbar"><span id="auth" class="user"></span></div>
+<div id="authbar"><span id="auth" class="user"></span><a href="privacy.html" style="pointer-events:auto;color:var(--muted);font-size:.8rem;text-decoration:none;margin-left:10px;align-self:center">Политика</a></div>
 <div id="codes" aria-live="polite"></div>
 <div id="toast" role="status"></div>
 
@@ -113,6 +113,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
   <button id="lbclose">Закрыть</button>
 </div></div>
 
+<script src="frames.js"></script>
 <script>
 // ====== НАСТРОЙКИ ======
 // Адрес вашего сервера (Cloudflare Worker), см. README.md
@@ -468,7 +469,10 @@ function api(path,body){
   if(body){o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
   return fetch(API+path,o).then(function(r){
     if(r.status===401)logout();
-    return r.json().then(function(j){if(!r.ok)throw j;return j});
+    return r.json().then(function(j){
+      if(r.status===403&&j&&j.error==='banned'&&window.SUP)SUP.ban(j.until,j.reason,api,logout);
+      else if(j&&j.ban&&window.SUP&&(path==='/api/me'||path==='/api/support'))SUP.ban(j.ban.until,j.ban.reason,api,logout);
+      if(!r.ok)throw j;return j});
   });
 }
 function logout(){tok=null;me=null;runTok=null;try{localStorage.removeItem('rm-token')}catch(e){}renderAuth();clearCards()}
@@ -517,6 +521,7 @@ function loadPromos(){
   api('/api/promos').then(function(j){for(var n=1;n<=LEVELS.length;n++)if(hasReward(n)&&j.promos[n])setCard(n,j.promos[n],j.exp&&j.exp[n])}).catch(function(){});
 }
 loadSession();renderAuth();loadPromos();
+if(window.UPD)UPD.init(); // сервис-воркер: офлайн-режим и автодоставка правок (кнопка обновления есть только в танках и на главной)
 probeImages(build);
 </script>
 </body>
