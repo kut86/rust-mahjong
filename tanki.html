@@ -60,7 +60,7 @@ html,body{height:100%;margin:0;background:#1d2219;overflow:hidden;touch-action:n
 .tn{font-size:16px;font-weight:700}.tg{font-size:11px;color:var(--mut);font-weight:400}.ts{font-size:11px;color:var(--mut);font-weight:400;line-height:1.45;max-width:180px}.st{font-size:12px;color:var(--mut);font-weight:600;letter-spacing:0}.st.ok{color:#6fcf6a}.st.no{color:#e85a4a}
 .ws{display:grid;grid-template-columns:auto auto;gap:6px 26px;margin:10px 0;text-align:left;font-size:16px}.ws span{color:var(--mut)}.ws b{text-align:right}
 #bt{font-size:14px;font-weight:700;min-height:16px;text-shadow:0 1px 2px #000}
-#sh{position:fixed;right:70px;top:calc(env(safe-area-inset-top,0px) + 80px);z-index:3;display:none;flex-direction:column;gap:8px}#sh button{width:54px;height:44px;border-radius:12px;border:2px solid transparent;background:rgba(255,255,255,.16);color:var(--tx);font-size:11px;font-weight:700;touch-action:none;line-height:1.15;padding:0}#sh button.on{border-color:#f2c14e}#sh i{display:block;font-style:normal;font-weight:400}
+#sh{position:fixed;right:88px;top:calc(env(safe-area-inset-top,0px) + 80px);z-index:3;display:none;flex-direction:column;gap:8px}#sh button{width:54px;height:44px;border-radius:12px;border:2px solid transparent;background:rgba(255,255,255,.16);color:var(--tx);font-size:11px;font-weight:700;touch-action:none;line-height:1.15;padding:0}#sh button.on{border-color:#f2c14e}#sh i{display:block;font-style:normal;font-weight:400}
 /* Номер клавиши (только ПК): чёрный квадрат слева от ячейки */
 @media (hover:hover) and (pointer:fine){#sh button,#sb button{position:relative}#sh button::before,#sb button::before{content:attr(data-hk);position:absolute;left:-16px;top:50%;transform:translateY(-50%);width:13px;height:13px;border-radius:3px;background:#000;color:#fff;font:800 9px/13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;opacity:.9;pointer-events:none}}
  #wtabs{display:flex;gap:6px}#wtabs button{min-width:0;padding:4px 12px;border-radius:10px;border:2px solid #3a4030;background:#2e3528;color:var(--tx);font-weight:700;font-size:13px}#wtabs button.on{border-color:#f2c14e}#wtabs button:disabled{opacity:.35}
@@ -755,7 +755,21 @@ const AIM_T=60,AIM_RANGE=11; // секунд действия; дальност�
 let CTL={m:1,a:1};try{const q=JSON.parse(localStorage.getItem('tk-ctl')||'{}');CTL.m=C(+q.m||1,.5,2.5);CTL.a=C(+q.a||1,.5,2.5)}catch(e){}
 function ctlSave(){try{localStorage.setItem('tk-ctl',JSON.stringify(CTL))}catch(e){}}
 function aimClear(a,b){const dx=b.x-a.x,dy=b.y-a.y,n=Math.ceil(Math.hypot(dx,dy)/(S*.4));for(let i=1;i<n;i++){const qx=a.x+dx*i/n,qy=a.y+dy*i/n;for(const o of ob)if(!o.dead&&qx>o.x&&qx<o.x+o.w&&qy>o.y&&qy<o.y+o.h)return false}return true}
-function aimTarget(dt){p.atT=(p.atT||0)-dt;if(p.atT>0&&p.atg&&!p.atg.dead)return p.atg;p.atT=.12;let best=null,bd=1e9;for(const e of en){if(e.dead||e.hide)continue;const d=Math.hypot(e.x-p.x,e.y-p.y);if(d<bd&&d<=S*AIM_RANGE&&aimClear(p,e)){bd=d;best=e}}return p.atg=best}
+// приоритет цели: камикадзе (взорвётся раньше всех) → самый слабо бронированный лоб среди пробиваемых → ближайший;
+// если не пробить никого — цель с лучшим отношением пробития к броне, чтобы наведение не пропадало
+function aimKami(){let best=null,bd=1e9;for(const e of en){if(e.dead||e.hide||e.type!='K')continue;const d=Math.hypot(e.x-p.x,e.y-p.y);if(d<=S*AIM_RANGE&&d<bd&&aimClear(p,e)){bd=d;best=e}}return best}
+// пробитие текущего снаряда по этой цели: как в бою, но без случайного разброса; ≥1 — броня берётся, у фугаса проверки нет
+function aimPen(e){const sk=p.st||'ap';if(sk=='he')return 9;const sh=SHL(TKc,sk),hz=hitZone(e.a,e.x-p.x,e.y-p.y),need=((e.ar&&e.ar[hz.z])||0)/Math.cos(hz.al);
+ return need>0?TKc.pn*sh.pn/need:9}
+function aimPick(){let best=null,ba=1e9,bd=1e9,alt=null,af=-1;for(const e of en){if(e.dead||e.hide)continue;const d=Math.hypot(e.x-p.x,e.y-p.y);if(d>S*AIM_RANGE||!aimClear(p,e))continue;const f=aimPen(e),ar=(e.ar&&e.ar[0])||0;
+  if(f>af){af=f;alt=e}
+  if(f>=1&&(ar<ba-.01||(Math.abs(ar-ba)<=.01&&d<bd))){ba=ar;bd=d;best=e}}
+ return best||alt}
+// выбранную цель добиваем: новая берётся, только если прежняя убита, ушла из радиуса, закрыта стеной или её больше не пробить
+function aimTarget(dt){p.atT=(p.atT||0)-dt;const k=aimKami();if(k)return p.atg=k;
+ const keep=p.atg&&!p.atg.dead&&!p.atg.hide&&Math.hypot(p.atg.x-p.x,p.atg.y-p.y)<=S*AIM_RANGE&&aimClear(p,p.atg);
+ if(p.atT>0&&keep){const n=aimPick();if(aimPen(p.atg)>=1||!n||aimPen(n)<1)return p.atg}
+ p.atT=.12;return p.atg=aimPick()}
 const WXN={'':'',rain:' · 🌧 Дождь',fog:' · 🌫 Туман',wind:' · 💨 Ветер'};
 function pickWx(){wx=null;WXS=1;wnd=0;if(wave<(TY.B.wf||4)||wave%5==0||Math.random()>=(TY.B.wx==null?.3:TY.B.wx))return;wx=['rain','fog','wind'][R(3)|0];if(wx=='rain')WXS=TY.B.ws||.85;if(wx=='wind')wnd=(Math.random()<.5?-1:1)*(TY.B.wd==null?3:TY.B.wd)*S}
 function wxDraw(){if(!wx||!started||over)return;const t=last/1000;x.save();
