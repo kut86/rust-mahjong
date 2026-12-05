@@ -1686,8 +1686,11 @@ async function apiBossReset(req, env, json) {
   await env.DB.prepare('INSERT OR IGNORE INTO tk_ledger (sid, op, d, t) VALUES (?1, ?2, ?3, ?4)').bind(season(env, 'TANK_PROGRESS_SEASON') + '|' + s.sid, 'bres:' + e.id.slice(0, 20) + ':' + day + ':' + (me.resets + 1), -me.price, Date.now()).run();
   return json({ paid: me.price, bal: await bossBalance(env, s), me: await bossMine(env, s, e) });
 }
-// Управление событиями: ссылка /boss/admin?key=…&do=new|list|stop|start|end — и то же из Discord (/боссадмин)
+// Управление событиями: POST /boss/admin (ключ в заголовке X-Admin-Key, do=new|list|stop|start|end) — и то же из Discord (/боссадмин)
 const adminKeyOk = (env, key) => !!(env.DISCORD_ADMIN_KEY && key && key.length === env.DISCORD_ADMIN_KEY.length && [...key].reduce((a, c, i) => a | (c.charCodeAt(0) ^ env.DISCORD_ADMIN_KEY.charCodeAt(i)), 0) === 0);
+// Ключ админ-ссылок приходит только заголовком X-Admin-Key. В адресе он попадал в историю браузера, Referer и логи,
+// а простая ссылка на чужой странице могла запустить GET-действие (например, выдать кристаллы). Адрес больше не принимается.
+const adminKeyReq = (req) => String((req && req.headers && req.headers.get('X-Admin-Key')) || '').trim();
 async function bossAdmin(env, a) {
   await bossTables(env);
   const num = (v, d, lo, hi) => { const n = Number(v); return Number.isFinite(n) && v !== '' && v !== undefined && v !== null ? Math.max(lo, Math.min(hi, Math.round(n))) : d; };
@@ -1766,12 +1769,16 @@ async function bossAdmin(env, a) {
   const rows = (await env.DB.prepare('SELECT id, type, title, text, hp, hp_now, att, rst, prices, minl, maxl, state, from_t, to_t, aw, del_h, dead_t FROM tk_event ORDER BY t DESC LIMIT 25').all()).results || [];
   return { events: rows };
 }
-async function bossAdminHttp(url, env) {
-  const key = url.searchParams.get('key') || '';
-  if (!adminKeyOk(env, key)) return new Response('forbidden', { status: 403 });
+async function bossAdminHttp(req, url, env) {
+  if (req.method !== 'POST') return new Response('method', { status: 405 }); // GET менял события одним открытием ссылки
+  if (!adminKeyOk(env, adminKeyReq(req))) return new Response('forbidden', { status: 403 });
   if (!env.DB) return new Response('no db', { status: 500 });
   const a = {};
-  for (const [k, v] of url.searchParams) a[k] = v;
+  for (const [k, v] of url.searchParams) a[k] = v; // параметры по-прежнему можно писать в адресе, ключ — нет
+  try { // тело POST важнее адреса: так действия не выглядят как ссылки
+    const b = await req.json();
+    if (b && typeof b === 'object' && !Array.isArray(b)) for (const k of Object.keys(b)) a[k] = typeof b[k] === 'number' ? String(b[k]) : b[k];
+  } catch (e) { /* без тела */ }
   return new Response(JSON.stringify(await bossAdmin(env, a), null, 1), { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 }
 
@@ -2738,7 +2745,7 @@ async function apiCosEquip(req, env, json) {
   await env.DB.prepare("INSERT INTO pf_prof (sid, fr, dc, bg, av) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(sid) DO UPDATE SET fr = excluded.fr, dc = excluded.dc, bg = excluded.bg, av = excluded.av").bind(sid, fr, dc, bg, av).run();
   return apiProfile(req, env, json);
 }
-// Ручная выдача: Discord /выдать и ссылка /inv/admin?key=…&acc=…&item=gem&n=10
+// Ручная выдача: Discord /выдать и POST /inv/admin (ключ в заголовке X-Admin-Key, тело {acc,item,n})
 async function invGive(env, acc, item, n) {
   if (!INV_ITEMS.includes(item) || !Number.isInteger(n) || n === 0 || Math.abs(n) > 100000) return { error: 'bad_data' };
   await invTables(env);
@@ -2746,10 +2753,14 @@ async function invGive(env, acc, item, n) {
   if (n > 0) await invAdd(env, acc, 'give:' + crypto.randomUUID().slice(0, 18), item, n);
   return { ok: true, items: await invBal(env, acc) };
 }
-async function invAdminHttp(url, env) {
-  if (!adminKeyOk(env, url.searchParams.get('key') || '')) return new Response('forbidden', { status: 403 });
+async function invAdminHttp(req, url, env) {
+  if (req.method !== 'POST') return new Response('method', { status: 405 }); // выдача предметов не должна запускаться ссылкой
+  if (!adminKeyOk(env, adminKeyReq(req))) return new Response('forbidden', { status: 403 });
   if (!env.DB) return new Response('no db', { status: 500 });
-  const acc = url.searchParams.get('acc') || '', item = url.searchParams.get('item') || '', n = Math.floor(Number(url.searchParams.get('n')));
+  let b = {};
+  try { b = await req.json(); } catch (e) { /* параметры можно передать и в адресе */ }
+  const q = (k) => (b && b[k] !== undefined && b[k] !== null ? b[k] : (url.searchParams.get(k) || ''));
+  const acc = String(q('acc')), item = String(q('item')), n = Math.floor(Number(q('n')));
   if (!acc) return new Response('need acc', { status: 400 });
   return new Response(JSON.stringify(await invGive(env, acc, item, n)), { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 }
@@ -3001,9 +3012,13 @@ async function cmdGive(env, p) {
   const T = { gem: '💎', key: '🔑', chest: '📦', shield: '🛡', salvo: '💥', dbl: '⚡', aim: '🎯', repair: '🔧' };
   return { content: '✅ Готово. Теперь у игрока: ' + Object.entries(r.items).map(([k, v]) => T[k] + ' ' + v).join(' · ') };
 }
+// Права на сервере Discord (ADMINISTRATOR 8, MANAGE_GUILD 32) считаются админскими только при DISCORD_TRUST_SERVER_ADMINS=1:
+// иначе /выдать и /боссадмин доступны ровно тем, кто перечислен в BOSS_ADMIN_IDS, и «Управление сервером» не даёт кристаллов.
+const dcTrustAdmins = (env) => /^(1|true|on|yes)$/i.test(String(env.DISCORD_TRUST_SERVER_ADMINS || '').trim());
 function dcIsAdmin(p, env) {
   const uid = (p.member && p.member.user && p.member.user.id) || (p.user && p.user.id) || '';
-  if (uid && String(env.BOSS_ADMIN_IDS || '').split(',').map((x) => x.trim()).includes(uid)) return true;
+  if (uid && String(env.BOSS_ADMIN_IDS || '').split(',').map((x) => x.trim()).filter(Boolean).includes(uid)) return true;
+  if (!dcTrustAdmins(env)) return false; // по умолчанию — только список админов
   try { const pm = BigInt((p.member && p.member.permissions) || '0'); return (pm & 8n) !== 0n || (pm & 32n) !== 0n; } catch (e) { return false; }
 }
 async function cmdBossAdmin(env, p) {
@@ -3018,10 +3033,8 @@ async function cmdBossAdmin(env, p) {
   return { content: act === 'new' || act === 'news' ? '✅ Создано: `' + r.id + '`' + (r.hp ? ' · HP ' + r.hp : '') + ' · до <t:' + tsOf(r.to) + ':f>' : '✅ `' + r.id + '` → ' + r.state };
 }
 // Служебная ссылка: заменяет ВСЕ команды бота на наши (старые глобальные и серверные удаляются)
-async function discordRegister(url, env) {
-  const key = url.searchParams.get('key') || '';
-  const ok = env.DISCORD_ADMIN_KEY && key.length === env.DISCORD_ADMIN_KEY.length && [...key].reduce((a, c, i) => a | (c.charCodeAt(0) ^ env.DISCORD_ADMIN_KEY.charCodeAt(i)), 0) === 0;
-  if (!ok) return new Response('forbidden', { status: 403 });
+async function discordRegister(req, env) {
+  if (!adminKeyOk(env, adminKeyReq(req))) return new Response('forbidden', { status: 403 });
   if (!env.DISCORD_BOT_TOKEN || !env.DISCORD_CLIENT_ID) return new Response('нет DISCORD_BOT_TOKEN или DISCORD_CLIENT_ID', { status: 500 });
   const h = { Authorization: 'Bot ' + env.DISCORD_BOT_TOKEN, 'Content-Type': 'application/json' }, base = 'https://discord.com/api/v10/applications/' + env.DISCORD_CLIENT_ID;
   const res = {};
@@ -3417,7 +3430,7 @@ export default {
         case '/auth/google': return await authGoogle(req, env, json);
         case '/auth/discord': return await discordAuth(url, env);
         case '/discord': return req.method === 'POST' ? await discordInteraction(req, env, ctx, url) : json({ error: 'method' }, 405);
-        case '/discord/register': return await discordRegister(url, env);
+        case '/discord/register': return await discordRegister(req, env);
         case '/api/me': return await apiMe(req, env, json);
         case '/api/link-google': return await apiLinkGoogle(req, env, json);
         case '/api/discord-role': return await apiDiscordRole(req, env, json);
@@ -3435,11 +3448,11 @@ export default {
         case '/api/boss/finish': return await apiBossFinish(req, env, json);
         case '/api/boss/buy': return await apiBossBuy(req, env, json);
         case '/api/boss/reset': return await apiBossReset(req, env, json);
-        case '/boss/admin': return await bossAdminHttp(url, env);
-        case '/inv/admin': return await invAdminHttp(url, env);
+        case '/boss/admin': return await bossAdminHttp(req, url, env);
+        case '/inv/admin': return await invAdminHttp(req, url, env);
         case '/pay/last': {
-          if (!adminKeyOk(env, url.searchParams.get('key') || '')) return new Response('forbidden', { status: 403 });
-          return new Response((await env.RATING.get('ymlast')) || 'нет уведомлений', { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+          if (!adminKeyOk(env, adminKeyReq(req))) return new Response('forbidden', { status: 403 });
+          return new Response((await env.RATING.get('ymlast')) || 'нет уведомлений', { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
         }
         case '/api/profile': return await apiProfile(req, env, json);
         case '/api/player': return await apiPlayer(req, url, env, json);
