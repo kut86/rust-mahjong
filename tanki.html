@@ -756,15 +756,16 @@ const AIM_T=60,AIM_RANGE=11,AIM_SWAP=.36,AIM_HOLD=.6; // секунд дейст
 let CTL={m:1,a:1};try{const q=JSON.parse(localStorage.getItem('tk-ctl')||'{}');CTL.m=C(+q.m||1,.5,2.5);CTL.a=C(+q.a||1,.5,2.5)}catch(e){}
 function ctlSave(){try{localStorage.setItem('tk-ctl',JSON.stringify(CTL))}catch(e){}}
 function aimClear(a,b){const dx=b.x-a.x,dy=b.y-a.y,n=Math.ceil(Math.hypot(dx,dy)/(S*.4));for(let i=1;i<n;i++){const qx=a.x+dx*i/n,qy=a.y+dy*i/n;for(const o of ob)if(!o.dead&&qx>o.x&&qx<o.x+o.w&&qy>o.y&&qy<o.y+o.h)return false}return true}
-// приоритет цели: камикадзе (взорвётся раньше всех) → самый слабо бронированный лоб среди пробиваемых → ближайший;
+// приоритет цели: камикадзе (взорвётся раньше всех) → среди пробиваемых: вес типа (pw — правка админки «Приоритет в автоприцеле») → слабо бронированный лоб → ближайший;
 // если не пробить никого — цель с лучшим отношением пробития к броне, чтобы наведение не пропадало
 function aimKami(){let best=null,bd=1e9;for(const e of en){if(e.dead||e.hide||e.type!='K')continue;const d=Math.hypot(e.x-p.x,e.y-p.y);if(d<=S*AIM_RANGE&&d<bd&&aimClear(p,e)){bd=d;best=e}}return best}
 // пробитие текущего снаряда по этой цели: как в бою, но без случайного разброса; ≥1 — броня берётся, у фугаса проверки нет
 function aimPen(e){const sk=p.st||'ap';if(sk=='he')return 9;const sh=SHL(TKc,sk),hz=hitZone(e.a,e.x-p.x,e.y-p.y),need=((e.ar&&e.ar[hz.z])||0)/Math.cos(hz.al);
  return need>0?TKc.pn*sh.pn/need:9}
-function aimPick(){let best=null,ba=1e9,bd=1e9,alt=null,af=-1;for(const e of en){if(e.dead||e.hide)continue;const d=Math.hypot(e.x-p.x,e.y-p.y);if(d>S*AIM_RANGE||!aimClear(p,e))continue;const f=aimPen(e),ar=(e.ar&&e.ar[0])||0;
+function aimPick(){let best=null,bw=-1e9,ba=1e9,bd=1e9,alt=null,af=-1;for(const e of en){if(e.dead||e.hide)continue;const d=Math.hypot(e.x-p.x,e.y-p.y);if(d>S*AIM_RANGE||!aimClear(p,e))continue;const f=aimPen(e),ar=(e.ar&&e.ar[0])||0;
   if(f>af){af=f;alt=e}
-  if(f>=1&&(ar<ba-.01||(Math.abs(ar-ba)<=.01&&d<bd))){ba=ar;bd=d;best=e}}
+  if(f<1)continue;const w=(TY[e.type]||{}).pw||1; // вес — только среди пробиваемых; при равном весе как раньше: броня, потом дистанция
+  if(w>bw||(w==bw&&(ar<ba-.01||(Math.abs(ar-ba)<=.01&&d<bd)))){bw=w;ba=ar;bd=d;best=e}}
  return best||alt}
 // выбранную цель добиваем: новая берётся, только если прежняя убита, ушла из радиуса, закрыта стеной или её больше не пробить
 // смена цели с гистерезисом: непробиваемую держим AIM_SWAP секунд, чтобы быстрый поворот её корпуса не перекидывал прицел туда-обратно
@@ -1397,6 +1398,7 @@ function tyDefs(k){
  if(k=='W')return[['ar','Броня ×',WBD.ar],['he','Сопротивление фугасам ×',WBD.he],['hit','Урон разряда (доля ХП игрока)',WBD.hit],['cd1','Пауза между разрядами, с (1-я половина боя)',WBD.cd1],['cd2','Пауза между разрядами, с (2-я половина)',WBD.cd2],['dm','Урон выстрела (доля ХП игрока)',.06],['sp','Скорость',1.1],['cdm','Перезарядка выстрела, с',2]];
  const t=TY0[k],L=k=='B'?[['cd','Пауза между залпами, с',t.cd],['pts','Очки за убийство',t.pts]]:[['hpk','Здоровье ×',t.hpk],['dmk','Урон ×',t.dmk],['spk','Скорость ×',t.spk],['ark','Броня ×',t.ark],['pnk','Пробитие ×',t.pnk],['wtk','Вес ×',t.wtk],['cd','Перезарядка, с',t.cd],['pts','Очки за убийство',t.pts]];
  if(k!='B'){L.push(['un','Появляется с волны',UNLOCK0[k]]);L.push(['w','Доля в волне (вес)',WTS0[k]])}
+ if(k!='K')L.push(['pw','Приоритет в автоприцеле (вес, 1 — как обычно)',1]);
  if(k=='M')L.push(['mdm','Урон мины (× урон бота)',2.5],['ml','Жизнь мины, с',25],['mc','Мин одновременно',12]);
  if(k=='Z')L.push(['vk','Скорость снаряда ×',t.vk],['at','Время прицеливания, с',1.2],['rg','Дальность, клеток',28],['cap','Одновременно (до 40-й волны)',1],['cap2','Одновременно (с 40-й волны)',2]);
  if(k=='R')L.push(['hi','Лечит раз в, с',3],['hr','Дальность лечения, клеток',6],['cap','Одновременно',2]);
