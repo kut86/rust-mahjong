@@ -4,7 +4,7 @@
    на сайте доезжает до игрока при следующем запуске игры. Картинки по-прежнему берутся из кеша.
    API игры сюда не попадает. */
 const CORE = 'rm-core', IMG = 'rm-img';
-const FILES = ['index.html', 'tanki.html', 'mahjong.html', 'privacy.html', 'frames.js', 'manifest.json'];
+const FILES = ['index.html', 'tanki.html', 'mahjong.html', 'privacy.html', 'shell.js', 'frames.js', 'manifest.json'];
 const NET = 4000; // сколько ждём сеть, прежде чем отдать сохранённую копию
 const base = self.registration.scope;
 

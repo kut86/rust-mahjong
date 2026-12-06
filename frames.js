@@ -17,20 +17,6 @@
  *    arcs   — молнии, бегущие по кругу вокруг рамки                         [только украшения]
  */
 
-/* Страж масштаба: Ctrl/⌘+колесо, щипок (Safari gesture) и двухпальцевый щипок на Android не меняют зум страницы,
- * а колесо над полем боя (#c) не прокручивает страницу под канвасом. Общий для всех страниц, которые подключают frames.js. */
-(function () {
-  if (window.__zoomLock) return;
-  window.__zoomLock = 1;
-  var off = function (e) { e.preventDefault(); };
-  addEventListener('wheel', function (e) { if (e.ctrlKey || e.metaKey || (e.target && e.target.id === 'c')) off(e); }, { passive: false });
-  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (t) { addEventListener(t, off, { passive: false }); });
-  var pch = function (e) { if (e.touches && e.touches.length > 1) off(e); };
-  addEventListener('touchstart', pch, { passive: false });
-  addEventListener('touchmove', pch, { passive: false });
-  addEventListener('touchend', function (e) { if (e.touches && e.touches.length) off(e); }, { passive: false });
-})();
-
 (function () {
   var FRAMES = {
     bp: { n: 'Участник боя с боссом', colors: ['#4fc3ff', '#b07cff', '#ff5fd2', '#ffd24a', '#5cff9d'], bolts: 12, len: 0.32, width: 2.4, speed: 3.2, glow: '#8ab4ff', ring: 3 }
