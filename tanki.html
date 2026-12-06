@@ -409,17 +409,24 @@ function install(t,m,L){if(own(t.id)&&L>=1&&L<=modLv(t.id,m))(sv.eq[t.id]=sv.eq[
 function skUp(t,k){const r=skR(t.id,k)+1;if(!own(t.id)||!maxed(t.id))return'Навыки открываются после прокачки всех модулей';if(r>5)return'';const x=SXP(t,r),g=SGD(t,r);if((sv.xp[t.id]||0)<x)return'Не хватает опыта на этом танке';if(sv.co<g)return'Не хватает монет';sv.xp[t.id]-=x;sv.co-=g;const o=sv.sk[t.id]=sv.sk[t.id]||{on:''};o[k]=r;if(!o.on)o.on=k;return''}
 function skSel(t,k){if(own(t.id)&&maxed(t.id)&&skR(t.id,k)>0)(sv.sk[t.id]=sv.sk[t.id]||{on:''}).on=k}
 /* защита от нескольких вкладок: у сохранения есть номер ревизии. Устаревшая вкладка (открытая раньше, пока в другой шёл прогресс)
-   больше не перезаписывает свежий прогресс, а перезагружается и берёт актуальный. Скрытая вкладка этого не делает: она обновится, когда её покажут. Раз в 5 минут делается резервная копия в 'tk-bak'. */
-let myRev=sv.rev|0,bakT=0,staleF=0,reloading=false,lastBody=JSON.stringify(Object.assign({},sv,{rev:0}));
+   больше не перезаписывает свежий прогресс, а принимает актуальный без перезагрузки страницы. Скрытая вкладка этого не делает: она применит его, когда её покажут. Раз в 5 минут делается резервная копия в 'tk-bak'. */
+let myRev=sv.rev|0,bakT=0,staleF=0,reloading=false,lastBody=JSON.stringify(Object.assign({},sv,{rev:0})),staleP=0;
 const storedRev=()=>{try{return(JSON.parse(localStorage.getItem('tk')||'{}').rev|0)}catch(e){return myRev}};
-// перезагрузка не чаще раза в 15 секунд и только если сохранение в другой вкладке действительно новее — иначе вкладки гоняли бы друг друга по кругу
-function staleTab(){if(reloading)return;if(document.hidden)return;if(!started||over){let t=0;try{t=+sessionStorage.getItem('tk-rl')||0}catch(e){}if(Date.now()-t<15000)return;reloading=true;try{sessionStorage.setItem('tk-rl',Date.now());sessionStorage.setItem('tk-msg','Прогресс был обновлён в другой вкладке — загружена свежая версия.')}catch(e){}location.reload()}else if(!staleF){staleF=1;try{banner('Прогресс обновлён в другой вкладке — после забега страница перезагрузится')}catch(e){}}}
+/* Прогресс из другой вкладки принимается на месте, без перезагрузки страницы: поля прогресса берутся из 'tk', монеты не трогаются (они идут журналом операций),
+   а номера частей (prt/sent) перечитываются из 'tk-cloud' — иначе следующая запись в облако ушла бы с устаревшей версией и попала бы в слияние на сервере. */
+const SOFTS=['tk','tank','xp','fx','mod','eq','sk','sks','am','brk','lg','st','mw','kl'];
+function softAdopt(){if(reloading)return false;let o=null;try{o=JSON.parse(localStorage.getItem('tk')||'null')}catch(e){}if(!o||(o.rev|0)<=myRev)return false;
+ for(const f of SOFTS)if(o[f]!==undefined)sv[f]=o[f];
+ myRev=o.rev|0;sv.rev=myRev;try{const c=JSON.parse(localStorage.getItem('tk-cloud')||'{}');if(c&&c.prt&&c.sent){prt=Object.assign({},c.prt);sent=Object.assign({},c.sent)}}catch(e){}
+ adoptQ=null;staleF=0;staleP=0;lastBody=JSON.stringify(Object.assign({},sv,{rev:0}));cloudRefresh();try{banner('Прогресс обновлён в другой вкладке — загружена свежая версия')}catch(e){}return true}
+// конфликт версий 'tk': в бою и в скрытой вкладке только пометка — применим после забега или когда вкладку покажут
+function tabConflict(){if(reloading)return;if(started&&!over){staleP=1;if(!staleF){staleF=1;try{banner('Прогресс обновлён в другой вкладке — применится после забега')}catch(e){}}return}if(document.hidden){staleP=1;return}softAdopt()}
 // записываем только при реальных изменениях и никогда поверх более новой записи или во время перезагрузки
-const svs=()=>{if(reloading)return;try{const body=JSON.stringify(Object.assign({},sv,{rev:0}));const raw=localStorage.getItem('tk');if(raw){let o=null;try{o=JSON.parse(raw)}catch(e){}if(o&&(o.rev|0)>myRev){staleTab();return}if(body===lastBody&&o&&(o.rev|0)===myRev)return;
+const svs=()=>{if(reloading)return;try{const body=JSON.stringify(Object.assign({},sv,{rev:0}));const raw=localStorage.getItem('tk');if(raw){let o=null;try{o=JSON.parse(raw)}catch(e){}if(o&&(o.rev|0)>myRev){tabConflict();return}if(body===lastBody&&o&&(o.rev|0)===myRev)return;
   if(Date.now()-bakT>3e5){localStorage.setItem('tk-bak',raw);bakT=Date.now()}}
   sv.rev=++myRev;localStorage.setItem('tk',JSON.stringify(sv));lastBody=body;persistQ();cloudDirty()}catch(e){}};
-addEventListener('storage',e=>{if(e.key=='tk'&&(!started||over)&&storedRev()>myRev)staleTab()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!started||over)&&storedRev()>myRev)staleTab()});
+addEventListener('storage',e=>{if(e.key=='tk-cloud'){if(!cloudFly)try{const c=JSON.parse(e.newValue||'{}');if(c&&c.prt&&c.sent){prt=Object.assign({},c.prt);sent=Object.assign({},c.sent)}}catch(x){}return}if(e.key=='tk'&&storedRev()>myRev)tabConflict()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&storedRev()>myRev)tabConflict()});
 
 /* ===== вход через Steam (общий с меню и маджонгом) и рейтинг волн ===== */
 const API=location.hostname.indexOf('pinachet164')>=0?'https://rust-mahjong-api.pinachet164.workers.dev':'https://rust-mahjong-api.rust-pve.workers.dev';
@@ -440,14 +447,16 @@ function checkSeason(){return fetch(API+'/api/seasons').then(r=>r.json()).then(j
  if(old===cur)return;
  if(old!==null){if(started)return;sv=defSv();wrapCo();qPend=0;qIn=null;cloudForget();TKc=eff(TK());svs();$('#co').textContent=sv.co;$('#t2').textContent='Начался новый сезон: прогресс сброшен. Удачи!'}
  try{localStorage.setItem('tk-season',cur)}catch(e){}}).catch(()=>{})}
-function startRun(){runTok=null;if(!tok)return;api('/api/start',{game:'tk'}).then(j=>{runTok=j.run}).catch(()=>{})}
-function report(w,sc,fin){if(tok&&runTok){const t=TK();api('/api/tank',{run:runTok,wave:w,score:sc,bosses,cls:t.c,tn:t.n,kills:runKills,kt:runKT,from:runFrom,fin:fin?1:0}).then(()=>achCheck(sc)).catch(()=>{})}}
+function startRun(){runTok=null;if(!tok)return;api('/api/start',{game:'tk',live:LIVE,tank:sv.tank,wave:selW}).then(j=>{runTok=j.run;liveMine=1}).catch(e=>{if(e&&e.error==='busy')liveBusyStop(e)})}
+function report(w,sc,fin){if(tok&&runTok){const t=TK();api('/api/tank',{run:runTok,wave:w,score:sc,bosses,cls:t.c,tn:t.n,kills:runKills,kt:runKT,from:runFrom,fin:fin?1:0,live:LIVE}).then(()=>achCheck(sc)).catch(()=>{})}}
 
 /* ===== Облачное сохранение (Cloudflare D1): работает после входа через Steam; без входа прогресс только в этом браузере =====
    Разделы независимы (у каждого своя версия на сервере): tanks, xp, mods, skills, ammo, waves; монеты — журнал операций. */
 const PARTS={tanks:['tk','tank','lt'],xp:['xp','fx'],mods:['mod','eq'],skills:['sk','sks'],ammo:['am','brk','lg','st'],waves:['mw','kl']};
 const partOf=k=>{const o={};for(const f of PARTS[k])if(sv[f]!==undefined)o[f]=sv[f];return o};
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36);
+const LIVE=uid(); // id этого боя для сервера: вторая вкладка/устройство получает другой id и ответ busy
+let liveMine=0; // сервер считает, что танк занят этим окном: конец боя надо отпустить даже без изменений прогресса
 const persistQ=()=>{try{localStorage.setItem('tk-q',JSON.stringify({pend:qPend,inflight:qIn}))}catch(e){}};
 function cloudUI(m){cloudSt=m;const e=document.querySelector('#au .cs');if(e)e.textContent=m}
 /* Сохранение по событиям, без таймеров: на сервер прогресс уходит при выходе из боя (конец, смерть, выход, бой с боссом), при выходе из аккаунта, при сворачивании или закрытии страницы и перед любой покупкой через сервер (syncNow). Всё остальное время прогресс и недосланные операции хранятся на устройстве и переживают закрытие страницы. */
@@ -460,9 +469,9 @@ const flyEnd=()=>{cloudFly=false;if(cloudAgain){cloudAgain=0;setTimeout(()=>clou
 function cloudFlush(ka){if(!tok||!cloudOn)return;if(cloudFly){cloudAgain=1;return}if(cloudT){clearTimeout(cloudT);cloudT=0}
  if(!qIn&&qPend!==0){qIn={op:uid(),d:qPend};qPend=0}
  const parts=[],js={};for(const k in PARTS){const j=JSON.stringify(partOf(k));if(j!==sent[k]){parts.push({k,base:prt[k]||0,v:partOf(k)});js[k]=j}}
- if(!qIn&&!parts.length)return;
+ if(!qIn&&!parts.length&&!(over&&liveMine))return; // без сохранения тоже шлём, если надо снять блокировку
  cloudFly=true;persistQ();const op=qIn;
- api('/api/tkp',{ops:op?[op]:[],parts,ep:myEp},{ka}).then(j=>{flyEnd();if(j.stale){qIn=null;qPend=0;if(!started&&!cloudBusy)cloudLoad();return}if(qIn===op)qIn=null;coSilent(j.bal+qPend);persistQ();let ch=false;
+ api('/api/tkp',{ops:op?[op]:[],parts,ep:myEp,live:LIVE,end:over?1:0},{ka}).then(j=>{flyEnd();liveSet(j.live);if(over)liveMine=0;if(j.stale){qIn=null;qPend=0;if(!started&&!cloudBusy)cloudLoad();return}if(qIn===op)qIn=null;coSilent(j.bal+qPend);persistQ();let ch=false;
   for(const k in j.parts){const r=j.parts[k];prt[k]=r.rev;
    if(r.v){if(started&&!over){adoptQ=adoptQ||{};adoptQ[k]=r.v;sent[k]=js[k]}else{applyPart(k,r.v);sent[k]=JSON.stringify(partOf(k));ch=true}}else sent[k]=js[k]}
   persistMeta();if(ch)cloudRefresh();cloudUI('☁ синхронизировано')}).catch(e=>{cloudFly=false;cloudAgain=0;cloudUI('☁ нет связи')})}
@@ -475,7 +484,7 @@ function bindOwner(){let own=null;try{own=localStorage.getItem('tk-own')}catch(e
 let cloudMiss=0,cloudWaitT=0;const cloudWait=()=>{clearTimeout(cloudWaitT);cloudWaitT=0;if(!tok||document.hidden)return;const n=Math.min(cloudMiss++,3),d=Math.min(3e5,3e4*Math.pow(2,n)*(.5+Math.random()));cloudWaitT=setTimeout(cloudLoad,Math.round(d))};
 function cloudLoad(){clearTimeout(cloudWaitT);cloudWaitT=0;if(!tok)return Promise.resolve();bindOwner();cloudBusy=true;cloudUI('☁ загрузка…');
  const t0=setTimeout(()=>{if(cloudBusy){cloudBusy=false;cloudUI('☁ нет связи')}},5000);
- return api('/api/tkp',{ops:qIn?[qIn]:[],parts:Object.keys(sent).length?pendParts():[],load:1}).then(j=>{clearTimeout(t0);const sentOp=qIn;qIn=null;cloudOn=true;try{localStorage.setItem('tk-own',me.sid)}catch(e){}
+ return api('/api/tkp',{ops:qIn?[qIn]:[],parts:Object.keys(sent).length?pendParts():[],load:1,live:LIVE}).then(j=>{clearTimeout(t0);liveSet(j.live);const sentOp=qIn;qIn=null;cloudOn=true;try{localStorage.setItem('tk-own',me.sid)}catch(e){}
   try{const ep=String(j.ep|0),old=localStorage.getItem('tk-ep');if(old!==ep&&!(old===null&&ep==='0')&&!started){sv=defSv();wrapCo();qPend=0;qIn=null;cloudForget();adoptQ=null;normSv();TKc=eff(TK());svs();persistQ();$('#co').textContent=sv.co;$('#t2').textContent='Прогресс был сброшен администрацией.'}if(!started)localStorage.setItem('tk-ep',ep);myEp=+ep||0}catch(e){}
   if(j.empty){qIn=null;const d=Math.max(0,sv.co-(sentOp?j.bal:0));qPend=0;if(d)qIn={op:'init-'+uid(),d};if(qIn||Object.keys(PARTS).some(k=>!freshPart(k)))cloudFlush()} // на сервере пусто — загружаем локальный прогресс; совсем новый аккаунт без прогресса ничего не пишет
   else{const loc={};for(const k in PARTS)loc[k]=JSON.parse(JSON.stringify(partOf(k)));
@@ -599,10 +608,21 @@ function compose(){const n=Math.min(3+wave*2,WAVE_MAX),av=Object.keys(UNLOCK).fi
 function give(n){const t=Math.min(n,TKc.cap-rtot(RK));if(t<=0)return;RK.ap+=t;dtxt(p.x,p.y-p.r*S*2,'+'+t+' снарядов','#f2c14e')} // с врагов падают только базовые, и только в свободное место боекомплекта
 function pickShell(){if(RK[p.st]>0)return p.st;for(const k of SHK)if(RK[k]>0){p.st=k;return k}return null}
 function selShell(k){if(RK&&RK[k]>0&&p){p.st=k;sfx(3)}}
-function hudAm(){{const b=$('#bt');if(bossT>=0){const q=Math.ceil(bossT);b.textContent='⏱ '+Math.floor(q/60)+':'+String(q%60).padStart(2,'0');b.style.color=bossT<30?'#ff6a5a':'#f2c14e'}else b.textContent=''}const T=rtot(RK),am=$('#am');am.textContent='🔸 '+T+' / '+TKc.cap;am.style.color=T<TKc.cap*.1?'#ff6a5a':'#f2c14e';document.querySelectorAll('#sh button').forEach(b=>{const k=b.dataset.k,n=RK[k];b.lastChild.textContent=n;b.classList.toggle('on',p.st==k);b.style.opacity=n>0?1:.35})}
+const BT_CAP=900; // бой не дольше 15 минут: время идёт с входа, пауза его не останавливает
+let bT0=0,bWarn=0,beatT=0; // beatT — время последнего удара сердца
+function battleTimeout(){if(!started||over||!bT0)return;bT0=0;if(wb){try{wbEnd('time')}catch(e){}return}report(wave-1,score,1);endScr('Время боя вышло')}
+// Бит вернул mine=0: вкладка спала дольше окна, танк освободился и его заняло другое устройство. Бой прерываем тем же путём, что таймаут: волна не засчитывается, лок чужой строки не трогаем.
+function lostLock(){if(!started||over)return;liveMine=0;bT0=0;if(wb){try{wbEnd('lost')}catch(e){}return}report(wave-1,score,1);endScr('Танк занят другим устройством — бой прерван')}
+let livePoll=0; // пока кнопка заблокирована, раз в 30 с спрашиваем сервер: бой мог закончиться на другом устройстве
+setInterval(()=>{if(liveInfo){const now=Date.now();if(now>=liveInfo.until){liveSet(null);livePoll=now;cloudLoad()}else if(!document.hidden&&now-livePoll>30000){livePoll=now;cloudLoad()}}if(!started||over||!bT0)return;const left=BT_CAP-Math.floor((Date.now()-bT0)/1000);if(left<=0){battleTimeout();return}if(left<=120&&bWarn<1){bWarn=1;banner('⏱ До конца боя 2 минуты')}if(left<=30&&bWarn<2){bWarn=2;banner('⏱ До конца боя 30 секунд')}},500);
+// Блокировка жива, пока приходят удары: на экране — раз в 25 с (beat), в фоне — один park с окном 15:30 (см. visibilitychange).
+// Пропущенные удары отпускают танк сами: через минуту в бою на экране, через 15:30 у уснувшей вкладки.
+const ping=park=>{if(!tok||!started||over||!liveMine)return;api('/api/tkp',park?{live:LIVE,park:1}:{live:LIVE,beat:1},{ka:park?1:0}).then(j=>{if(!park&&j&&j.mine===0)lostLock()}).catch(()=>{})}; // старый воркер поля mine не шлёт — тогда просто не проверяем
+setInterval(()=>{if(document.hidden)return;const now=Date.now();if(now-beatT<25000)return;beatT=now;ping(0)},5000);
+function hudAm(){{const b=$('#bt');if(bossT>=0){const q=Math.ceil(bossT);b.textContent='⏱ '+Math.floor(q/60)+':'+String(q%60).padStart(2,'0');b.style.color=bossT<30?'#ff6a5a':'#f2c14e'}else if(started&&!over&&bT0){const q=Math.max(0,BT_CAP-Math.floor((Date.now()-bT0)/1000));b.textContent='🕒 '+Math.floor(q/60)+':'+String(q%60).padStart(2,'0');b.style.color=q<=60?'#ff6a5a':'#9fb2c8'}else b.textContent=''}const T=rtot(RK),am=$('#am');am.textContent='🔸 '+T+' / '+TKc.cap;am.style.color=T<TKc.cap*.1?'#ff6a5a':'#f2c14e';document.querySelectorAll('#sh button').forEach(b=>{const k=b.dataset.k,n=RK[k];b.lastChild.textContent=n;b.classList.toggle('on',p.st==k);b.style.opacity=n>0?1:.35})}
 const penr=(pn,ar,h)=>{const roll=pn*(1+R(-PENVAR,PENVAR)),need=ar[h.z]/Math.cos(h.al);return{ok:roll>=need,f:roll/need}}; // как pens, но ещё отдаёт долю пробития
 function splash(b,e,d){P(b.x,b.y,0,0,.25,S*2.6,'g','255,170,60');for(const o of en)if(o!==e&&!o.dead&&Math.hypot(b.x-o.x,b.y-o.y)<HE_SPL*S+o.r*S){const dl=d*.5;o.hp-=dl;WS.d+=Math.min(dl,Math.max(o.hp+dl,0));dnum(o,dl);o.fl=.08;if(o.hp<=0)kill(o)}}
-function reset(){fitWorld();pload();TKc=eff(TK());NEC=TKc.nec||0;if(!wb)startRun();bosses=0;runKills=0;runKT={};up={sp:0,hp:0,rt:0};p={x:GW/2,y:GH/2,a:-PI/2,t:-PI/2,r:TKc.r*pZ(),sp:5,hp:100,mhp:100,rate:.22,dbl:0,aim:0,sh:0,cd:0,rc:0,fl:0,tr:0,c:skX(sv.tank,psk()).c};RK=rack();p.st=RK.ap>0?'ap':RK.pc>0?'pc':RK.he>0?'he':'ap';pk=[];pause=0;rpN=0;setPause(0);$('#up').classList.add('h');applyUp();p.hp=p.mhp;p.dm=TKc.dm;al=[];mn=[];en=[];bl=[];pt=[];rg=[];wk=[];hb=[];ex=[];pz=[];ta=[];dn=[];queue=[];wx=null;WXS=1;wnd=0;score=0;bossT=-1;tmo=false;wave=selW-1;waveCred=0;endTtl='';runFrom=selW;for(const t in ENM)if(wave+1>=(UNLOCK[t]||1))eload(t,etier(wave+1));over=false;waitT=-1;spawnT=0;hurt=0;paintGround();ob=[];
+function reset(){fitWorld();pload();bT0=Date.now();bWarn=0;beatT=0;TKc=eff(TK());NEC=TKc.nec||0;if(!wb)startRun();bosses=0;runKills=0;runKT={};up={sp:0,hp:0,rt:0};p={x:GW/2,y:GH/2,a:-PI/2,t:-PI/2,r:TKc.r*pZ(),sp:5,hp:100,mhp:100,rate:.22,dbl:0,aim:0,sh:0,cd:0,rc:0,fl:0,tr:0,c:skX(sv.tank,psk()).c};RK=rack();p.st=RK.ap>0?'ap':RK.pc>0?'pc':RK.he>0?'he':'ap';pk=[];pause=0;rpN=0;setPause(0);$('#up').classList.add('h');applyUp();p.hp=p.mhp;p.dm=TKc.dm;al=[];mn=[];en=[];bl=[];pt=[];rg=[];wk=[];hb=[];ex=[];pz=[];ta=[];dn=[];queue=[];wx=null;WXS=1;wnd=0;score=0;bossT=-1;tmo=false;wave=selW-1;waveCred=0;endTtl='';runFrom=selW;for(const t in ENM)if(wave+1>=(UNLOCK[t]||1))eload(t,etier(wave+1));over=false;waitT=-1;spawnT=0;hurt=0;paintGround();ob=[];
  const NO=Math.round(14*OK),NS=Math.round(4*OK);for(let i=0;i<NO;i++){const st_=i<NS,w=st_?S*2:S*1.1,h=st_?S*1.2:S*1.1;let px,py,n=0;
   do{px=R(S,GW-S-w);py=R(S,GH-S-h)}while(n++<40&&(Math.hypot(px+w/2-GW/2,py+h/2-GH/2)<S*3.5||ob.some(o=>!(px>o.x+o.w+S||px+w<o.x-S||py>o.y+o.h+S||py+h<o.y-S))));
   ob.push({x:px,y:py,w,h,hp:st_?1e9:3,steel:st_})}
@@ -619,22 +639,32 @@ function vec(s,k){const dx=s.x-s.ox,dy=s.y-s.oy,h=Math.hypot(dx,dy)||1,m=Math.mi
 
 function hitP(v,quiet){p.hp-=v;p.fl=.08;hurt=.3;shake=Math.max(shake,5);vib(30);if(!quiet)dnum(p,v,'#ff6a5a','-');if(p.hp<=0)die()}
 function tankSw(){if(endTtl&&endTtl!=='🪖 Танчики')endTtl='';ovStat()} // смена танка: заголовок меню снова по состоянию выбранного танка
-function ovStat(){if(typeof dqLoad=='function'&&Date.now()-dqT>20000)dqLoad();const t=TK(),e=$('#t2'),br=!!sv.brk[sv.tank];e.textContent='Танк «'+t.n+'» '+(br?'разбит — нужен ремонт':'к бою готов');e.style.color=br?'#ff8a7a':'#8fd48a';$('#t1').textContent=endTtl||(br?'Танк уничтожен':'К бою готов')}
+let liveInfo=null; // {tank,wave,until} — живой бой на другом устройстве/вкладке; null — свободно
+const leftTxt=u=>{const s=Math.max(0,Math.ceil((u-Date.now())/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function liveTxt(){const lv=liveInfo;if(!lv)return '';const n=(TANKS.find(x=>x.id==lv.tank)||{}).n||'ваш танк';const w=lv.wave>0?'волна '+lv.wave:'бой с боссом';return 'Танк «'+n+'» сейчас в бою ('+w+'). Второй бой с этого аккаунта начнётся после его окончания; если бой уже закрыт, танк освободится примерно через минуту, а уснувшее устройство держит блокировку до 15 минут (ещё '+leftTxt(lv.until)+').'}
+function livePP(){ppShow('Танк в бою',liveTxt(),[['Проверить снова',refreshLive],['Понятно']])}
+function refreshLive(){cloudLoad().then(()=>{if(liveInfo)livePP();else banner('Танк свободен')}).catch(()=>{})}
+function liveSet(v){liveInfo=v&&v.until>Date.now()?{tank:v.tank||'',wave:+v.wave||0,until:+v.until}:null;const g=$('#go');if(g)g.disabled=!!liveInfo;ovStat()}
+function liveBusyStop(j){if(over)return;over=true;try{endScr('')}catch(e){}liveSet({tank:j.tank,wave:j.wave,until:j.until});livePP()}
+function ovStat(){if(typeof dqLoad=='function'&&Date.now()-dqT>20000)dqLoad();const t=TK(),e=$('#t2'),br=!!sv.brk[sv.tank],g=$('#go');
+ if(liveInfo&&liveInfo.until>Date.now()){const n=(TANKS.find(x=>x.id==liveInfo.tank)||{}).n||'танк';e.textContent='🔒 '+(liveInfo.tank==sv.tank?'Танк «'+n+'» в бою':'Идёт бой на танке «'+n+'»')+(liveInfo.wave>0?' · волна '+liveInfo.wave:' · босс')+' · ещё '+leftTxt(liveInfo.until);e.style.color='#f2c14e';$('#t1').textContent='Танк в бою';if(g)g.disabled=true;return}
+ if(g)g.disabled=false;
+ e.textContent='Танк «'+t.n+'» '+(br?'разбит — нужен ремонт':'к бою готов');e.style.color=br?'#ff8a7a':'#8fd48a';$('#t1').textContent=endTtl||(br?'Танк уничтожен':'К бою готов')}
 function ppShow(h,t,btns){$('#pph').textContent=h;$('#ppt').textContent=t;const b=$('#ppb');b.innerHTML='';for(const[l,fn,c]of btns){const x=document.createElement('button');x.textContent=l;if(c)x.style.cssText=c;x.onclick=()=>{$('#pp').classList.remove('s');if(fn)fn()};b.appendChild(x)}$('#pp').classList.add('s')}
 function doRepair(t){const c=repCost(t);if(sv.co<c)return 0;sv.co-=c;delete sv.brk[t.id];svs();TKc=eff(TK());cloudFlush();$('#co').textContent=sv.co;endTtl='';ovStat();return 1} // единственное место, где списываются монеты за ремонт — и для модалки, и для гаража
 function repPP(msg){const t=TK(),c=repCost(t),br=!!sv.brk[sv.tank];
  if(!br){const T=rtot(rack()),cap=capOf(t);ppShow('Танк готов к бою','Танк «'+t.n+'» отремонтирован. Волна '+selW+' — выбранная вами. Боекомплект: '+T+' из '+cap+(T>=needAm(t)?' — в бой можно':' — для боя нужно минимум '+needAm(t))+'.',[['Играть · волна '+selW,()=>tryGo()],['Отмена']]);return}
  ppShow('Танк разбит',(msg?msg+'\n':'')+'Танк «'+t.n+'» разбит. Почините его кнопкой «Ремонт» — и сразу сможете выйти в бой на волну '+selW+'.',[['Ремонт · '+c+' 🪙',()=>{if(!doRepair(t)){repPP('Не хватает монет: ремонт стоит '+c+' 🪙, у вас '+sv.co+' 🪙.');return}ovStat();repPP()}],['Отмена']])}
 function quickFill(t){const r=rack(),cap=capOf(t),pr=shp(t,'ap'),S=stk(t.id);let need=cap-rtot(r);if(need>0){const u=pr>0?Math.min(S.ap,need):0;S.ap-=u;r.ap+=u;need-=u}if(need>0){const n=pr>0?Math.min(need,Math.floor(sv.co*100/pr)):need;sv.co-=pr>0?Math.ceil(n*pr/100):0;r.ap+=n}if(rtot(r)<needAm(t))r.ap+=needAm(t)-rtot(r);svs();$('#co').textContent=sv.co}
-function tryGo(){if(cloudBusy){$('#t2').textContent='Загрузка прогресса…';$('#t2').style.color='#f2c14e';return}const t=TK(),r=rack(),T=rtot(r),cap=capOf(t),pr=shp(t,'ap');
+function tryGo(){if(liveInfo&&liveInfo.until>Date.now()){livePP();return}if(cloudBusy){$('#t2').textContent='Загрузка прогресса…';$('#t2').style.color='#f2c14e';return}const t=TK(),r=rack(),T=rtot(r),cap=capOf(t),pr=shp(t,'ap');
  if(sv.brk[sv.tank]){repPP();return}
  if(T>=cap){startBattle();return}
  const full=Math.ceil(Math.max(0,cap-T-(pr>0?stk(t.id).ap:0))*pr/100),afford=pr==0||sv.co>=full,any=pr==0||sv.co*100>=pr,lbl=T<needAm(t)&&!any?'Паёк штаба · бесплатно':'Пополнить · '+(pr==0?'бесплатно':afford?full+' 🪙':'на '+sv.co+' 🪙');
  const btns=[];if(T>=needAm(t))btns.push(['В бой',startBattle]);btns.push([lbl,()=>{quickFill(t);tryGo()}]);btns.push(['Отмена']);
  ppShow('Ваш боекомплект не полный',(T<needAm(t)?'Заряжено '+T+' из '+cap+'. Для боя нужно минимум '+needAm(t)+'.':'Заряжено '+T+' из '+cap+'. Выйти в бой с неполным боекомплектом?'),btns)}
-function endScr(t1){over=true;bossT=-1;try{screen.orientation.unlock&&screen.orientation.unlock()}catch(_){}if(atFront)selW=MW()+1;svs();cloudApplyQ();cloudFlush();setPause(0);pause=0;$('#up').classList.add('h');endTtl=t1||'';ovStat();$('#go').textContent='Играть снова';$('#co').textContent=sv.co;$('#ov').classList.remove('h');wselR()} // wselR — после показа меню: скрытая лента не знает своей ширины и не может довести выбранную волну в поле зрения
+function endScr(t1){over=true;bossT=-1;try{screen.orientation.unlock&&screen.orientation.unlock()}catch(_){}if(atFront)selW=MW()+1;svs();cloudApplyQ();cloudFlush();setPause(0);pause=0;$('#up').classList.add('h');endTtl=t1||'';ovStat();$('#go').textContent='Играть снова';$('#co').textContent=sv.co;$('#ov').classList.remove('h');wselR();if(staleP)softAdopt()} // wselR — после показа меню: скрытая лента не знает своей ширины и не может довести выбранную волну в поле зрения
 function desert(){if(!started||over)return;if(wb){$('#dz').classList.remove('s');wbEnd('exit');return}sv.co=Math.max(0,sv.co-WS.co);const t=TK();if(hasWork(t))sv.xp[t.id]=Math.max(0,(sv.xp[t.id]||0)-WS.xp);else sv.fx=Math.max(0,sv.fx-WS.xp);
- if(atFront)selW=MW()+1;wselR();sv.brk[sv.tank]=1;svs();cloudFlush();report(wave-1,score,1);$('#dz').classList.remove('s');setPause(0);over=true;bossT=-1;dieScreen(false,'Волна '+wave+' — дезертирство')}
+ if(atFront)selW=MW()+1;wselR();sv.brk[sv.tank]=1;svs();report(wave-1,score,1);$('#dz').classList.remove('s');setPause(0);over=true;cloudFlush();bossT=-1;dieScreen(false,'Волна '+wave+' — дезертирство')}
 // указка: линия от ствола и кружок в точке попадания; цвет — готовность орудия
 let aimOn=1,aimShow=0;try{aimOn=localStorage.getItem('tk-aim')==='0'?0:1}catch(e){}
 function aimBtn(){const b=$('#dai');if(b)b.textContent='Указка: '+(aimOn?'вкл':'выкл')}
@@ -796,7 +826,10 @@ function buildMap(l){ob=[];paintGround();bl=[];mn=[];wk=[];const B=(a,b,w,h,s)=>
  else for(let i=0;i<N(14*OK);i++){const s=i<N(4*OK),ww=s?S*2:w,h=s?S*1.2:w;B(R(S,GW-S-ww),R(S,GH-S-h),ww,h,s)}
  fixCrates(); ob=ob.filter(o=>Math.hypot(o.x+o.w/2-p.x,o.y+o.h/2-p.y)>S*3+Math.max(o.w,o.h)/2)}
 $('#shop').onclick=()=>{gdr=null;gcl=TK().c;gtk=null;gmsg='';gsk=0;gshop=0;garage()}
-selW=MW()+1;wselR();addEventListener('pagehide',()=>{svs();cloudFlush(true)});addEventListener('visibilitychange',()=>{if(document.hidden){svs();cloudFlush(true);clearTimeout(cloudWaitT);cloudWaitT=0}else if(!cloudWaitT&&!cloudOn&&!cloudBusy)cloudWait()});addEventListener('online',()=>{if(!tok)return;if(!cloudOn){if(!cloudBusy)cloudLoad();return}if(!cloudHas()){cloudUI('☁ синхронизировано');return}if(started&&!over){cloudUI('☁ синхронизируем после боя');return}cloudUI('☁ синхронизируем…');cloudFlush()});addEventListener('offline',()=>{if(tok)cloudUI('☁ нет связи')});$('#co').textContent=sv.co;
+selW=MW()+1;wselR();addEventListener('pagehide',e=>{svs();if(started&&!over&&liveMine&&!e.persisted)api('/api/tkp',{live:LIVE,end:1},{ka:1}).catch(()=>{});cloudFlush(true)}); // закрытие вкладки отпускает танк отдельным keepalive-запросом — без ожидания queue сохранения; переход в bfcache («назад») закрытием не считаем
+/* Вкладка ушла в фон (заблокировали экран, свернули браузер): сердце останавливается, поэтому просим сервер держать танк дольше (15:30), чтобы сон не отдал бой второму устройству. Вернулись — короткий удар возвращает минуту. */
+addEventListener('visibilitychange',()=>{if(document.hidden){svs();cloudFlush(true);clearTimeout(cloudWaitT);cloudWaitT=0;ping(1)}else{beatT=Date.now();ping(0);if(!cloudWaitT&&!cloudOn&&!cloudBusy)cloudWait()}}); // вернулись: сразу бьёмся и проверяем, наш ли ещё танк
+addEventListener('online',()=>{if(!tok)return;if(!cloudOn){if(!cloudBusy)cloudLoad();return}if(!cloudHas()){cloudUI('☁ синхронизировано');return}if(started&&!over){cloudUI('☁ синхронизируем после боя');return}cloudUI('☁ синхронизируем…');cloudFlush()});addEventListener('offline',()=>{if(tok)cloudUI('☁ нет связи')});$('#co').textContent=sv.co;
 // Портал Командира: молния бьёт в точку недалеко от босса, раскрывается портал, из него выходит танк (pd — задержка, с; pr — расстояние от босса, клеток)
 function portalOpen(b){const rr=(TY.B.pr==null?4:TY.B.pr)*S,d=Math.max(.2,TY.B.pd==null?1.1:TY.B.pd),mr=TY.s.r*S;let x=b.x,y=b.y;
  for(let i=0;i<8;i++){const a=R(2*PI),dd=rr*R(.7,1.15),cx=C(b.x+Math.cos(a)*dd,mr,GW-mr),cy=C(b.y+Math.sin(a)*dd,mr,GH-mr);x=cx;y=cy;if(Math.hypot(cx-p.x,cy-p.y)>S*2.5&&!pz.some(q=>Math.hypot(cx-q.x,cy-q.y)<S*1.8)&&!ob.some(o=>cx>o.x-mr&&cx<o.x+o.w+mr&&cy>o.y-mr&&cy<o.y+o.h+mr))break}
@@ -1048,12 +1081,12 @@ function wbGo(ev){A();try{if(ac&&ac.state==='suspended')ac.resume()}catch(e){}
  if(!tok){wbMsg('Для боя с боссом войдите в аккаунт (кнопка ниже)');return}
  const t=TK();if(t.t<ev.min||t.t>ev.max){wbMsg('Нужен танк '+ev.min+'–'+ev.max+' уровня','#ff8a7a');return}
  wbPend=ev;tryGo()}
-async function wbBegin(){const ev=wbPend;try{await syncNow();const j=await api('/api/boss/start',{id:ev.id,tank:sv.tank});
-  wb={used:{},ev,run:j.run,t:0,dur:Math.min(WB_DUR,j.maxSec||120),last:0,iv:WB_CD,n:0,warn:null,fx:null,hp0:j.hpNow,done:0,rg:0,kit:25,me:j.me};startBattle()}
+async function wbBegin(){const ev=wbPend;try{await syncNow();const j=await api('/api/boss/start',{id:ev.id,tank:sv.tank,live:LIVE});
+  liveMine=1;wb={used:{},ev,run:j.run,t:0,dur:Math.min(WB_DUR,j.maxSec||120),last:0,iv:WB_CD,n:0,warn:null,fx:null,hp0:j.hpNow,done:0,rg:0,kit:25,me:j.me};startBattle()}
  catch(e){wbPend=null;wbFail(e,ev)}}
 function wbFail(e,ev){const c=e&&e.error;
  if(c=='no_attempts'){const m=e.me||{};ppShow('Попытки закончились','На сегодня попыток не осталось.'+(m.price!=null?' Можно сбросить за '+m.price+' 🪙.':' Сбросов на сегодня тоже нет, приходите завтра.'),m.price!=null?[['Сбросить · '+m.price+' 🪙',()=>wbReset(ev)],['Отмена']]:[['Понятно']]);evLoad();return}
- const T={day_cap:'Дневной лимит урона на этого босса исчерпан. Приходите завтра.',boss_dead:'Босс уже побеждён.',not_active:'Событие сейчас не идёт.',bad_tank:'Этот танк не подходит для босса.',tank_not_owned:'Танк ещё не сохранён в облаке. Подождите синхронизации и попробуйте снова.',unauthorized:'Войдите в аккаунт.'};
+ const T={day_cap:'Дневной лимит урона на этого босса исчерпан. Приходите завтра.',boss_dead:'Босс уже побеждён.',not_active:'Событие сейчас не идёт.',bad_tank:'Этот танк не подходит для босса.',tank_not_owned:'Танк ещё не сохранён в облаке. Подождите синхронизации и попробуйте снова.',busy:'Этот танк сейчас в бою на другом устройстве. Второй бой начнётся после его окончания; если вкладка с боем закрыта, танк освободится примерно через минуту.',unauthorized:'Войдите в аккаунт.'};
  ppShow('Не удалось начать',T[c]||'Нет связи с сервером, попробуйте ещё раз.',[['Понятно']]);evLoad()}
 async function wbBuy(ev){try{await syncNow();const j=await api('/api/boss/buy',{id:ev.id});invSet(j);await evLoad();ppShow('Попытка куплена','Списано '+j.paid+' 💎. Осталось попыток: '+j.me.left+'.',[['В бой',()=>wbGo(ev)],['Позже']])}
  catch(e){await invLoad();ppShow('Не получилось',({no_gems:'Не хватает кристаллов.',no_more:'Докупить больше нельзя: на сегодня лимит.',busy:'Повторите через секунду.',not_active:'Босс сейчас не активен.',unauthorized:'Войдите в аккаунт.'})[e&&e.error]||'Нет связи с сервером.',[['Ок']])}}
@@ -1097,12 +1130,13 @@ function wbDraw(){const b=wbBoss;if(!wb||!b)return;const ch=wbCh(),w=wb.warn;
   if(f.shape!='r')x.arc(f.x,f.y,f.R*S,0,7);else{x.arc(f.x,f.y,WB_RO*S,0,7);x.moveTo(f.x+WB_RI*S,f.y);x.arc(f.x,f.y,WB_RI*S,0,7,true)}x.fill('evenodd');x.restore()}
  const gr_=b.r*S*(1.3+ch*.9),gd=x.createRadialGradient(b.x,b.y,b.r*S*.4,b.x,b.y,gr_);gd.addColorStop(0,'rgba(170,130,255,'+(.15+ch*.45)+')');gd.addColorStop(1,'rgba(170,130,255,0)');x.save();x.fillStyle=gd;x.beginPath();x.arc(b.x,b.y,gr_,0,7);x.fill();
  if(ch>.6){x.strokeStyle='rgba(200,230,255,'+(.4+ch*.5)+')';x.lineWidth=2.5;x.lineCap='round';const n=3+(ch*4|0);for(let i=0;i<n;i++){let a=(i/n)*2*PI+(last/400),px=b.x+Math.cos(a)*b.r*S,py=b.y+Math.sin(a)*b.r*S;x.beginPath();x.moveTo(px,py);for(let k=0;k<4;k++){a+=R(-.35,.35);px+=Math.cos(a)*S*.55;py+=Math.sin(a)*S*.55;x.lineTo(px,py)}x.stroke()}}x.restore()}
-async function wbEnd(why){if(!wb||wb.done)return;wb.done=1;over=true;setPause(0);try{svs();cloudFlush()}catch(e){}const b=wbBoss;wb.dmg=Math.max(0,Math.round(b?b.hp0-b.hp:0));wb.why=why;$('#wbh').classList.remove('on');
+async function wbEnd(why){if(!wb||wb.done)return;wb.done=1;over=true;setPause(0);try{svs();cloudFlush()}catch(e){}const b=wbBoss;wb.dmg=why=='lost'?0:Math.max(0,Math.round(b?b.hp0-b.hp:0));wb.why=why;$('#wbh').classList.remove('on'); // лок потерян (вкладка спала, танк забрали): урон не отправляем
  await new Promise(r=>setTimeout(r,why=='dead'?900:350));wbSubmit()}
 function wbSubmit(){const w=wb;if(!w)return;api('/api/boss/finish',{run:w.run,dmg:w.dmg}).then(j=>{coFrom(j);evLoad();wbResult(w,j)}).catch(e=>{
   if(e&&e.error)ppShow('Урон не засчитан',e.error=='already_done'?'Этот бой уже был засчитан.':'Сервер отклонил результат ('+e.error+').',[['В меню',wbMenu]]);
   else ppShow('Нет связи','Урон '+w.dmg+' пока не отправлен. Повторить?',[['Повторить',wbSubmit],['В меню',wbMenu]])})}
 function wbResult(w,j){const ev=w.ev,me=j.me||{left:0,price:null},t=w.why=='time'?'Время вышло':w.why=='dead'?'Танк уничтожен':'Выход из боя';
+ if(w.why=='lost')return ppShow('Бой прерван','Танк заняло другое устройство, пока вкладка спала: бой прерван, урон не засчитан, награда не начислена.\nПопытка списана. У босса осталось: '+Math.round(j.hpNow).toLocaleString('ru-RU')+' HP',[['В меню',wbMenu]]);
  const lines=['Нанесено урона: '+w.dmg.toLocaleString('ru-RU')+(j.capped?' (засчитано '+j.applied.toLocaleString('ru-RU')+')':''),'Награда: +'+j.reward.toLocaleString('ru-RU')+' 🪙 (1 за '+(j.rate||300)+' урона)'+(j.dayLimited?'\nДостигнут дневной лимит урона':''),'У босса осталось: '+Math.round(j.hpNow).toLocaleString('ru-RU')+' HP'+(j.dead?'\n☠ Босс побеждён!':''),'Попыток сегодня: '+me.left+' из '+ev.att];if(j.drops&&(j.drops.key||j.drops.gem))lines.splice(2,0,'Выпало: '+(j.drops.key?'🔑 ×'+j.drops.key+' ':'')+(j.drops.gem?'💎 ×'+j.drops.gem:''));
  const btns=[];if(me.left>0&&!j.dead)btns.push(['⚔ Ещё раз',()=>{wbMenu();wbGo(ev)}]);else if(me.price!=null&&!j.dead)btns.push(['🔄 Сбросить · '+me.price+' 🪙',()=>{wbMenu();wbReset(ev)}]);if(me.left<=0&&me.gprice!=null&&!j.dead)btns.push(['💎 Докупить попытку · '+me.gprice+' 💎',()=>{wbMenu();wbBuy(ev)}]);btns.push(['В меню',wbMenu]);ppShow(t,lines.join('\n'),btns)}
 function wbMenu(){wbBtns();invLoad();wb=null;wbBoss=null;wbPend=null;$('#wbh').classList.remove('on');endScr('🪖 Танчики');evLoad()}

@@ -457,6 +457,18 @@ async function apiStart(req, env, json) {
   let body = {};
   try { body = await req.json(); } catch (e) { /* пусто */ }
   const g = body.game === 'tk' ? 'tk' : 'mj'; // mj — маджонг (по умолчанию), tk — танчики
+  const live = tkLiveId(body.live);
+  if (g === 'tk' && live) { // точка входа в бой: пишем «танк в бою»; без базы игра не блокируется
+    try {
+      if (env.DB) {
+        await tkTables(env);
+        const tank = String(body.tank || 'l1').slice(0, 16); // в строку блокировки идут только короткий id танка…
+        const wave = Math.max(0, Math.min(500, Math.trunc(Number(body.wave)) || 0)); // …и номер волны в тех же пределах, что и отчёт
+        const busy = await tkLiveTake(env, s.sid, live, tank, wave);
+        if (busy) return json({ error: 'busy', tank: busy.tank, wave: busy.wave, until: busy.until }, 409);
+      }
+    } catch (e) { /* база недоступна — не мешаем играть */ }
+  }
   const run = await sign(
     { k: 'r', g, sid: s.sid, id: crypto.randomUUID(), t: Date.now(), exp: Date.now() + 6 * 3600000 },
     env.SESSION_SECRET
@@ -583,6 +595,9 @@ async function apiTank(req, env, json) {
   if (score > Math.max(600 * W * (W + 4) + 2000 * W, scoreCap(from, wave + 1))) return json({ error: 'bad_score' }, 400); // запас: средние и тяжёлые классы встречают более сильных врагов
   if (kills > 80 * W + 80) return json({ error: 'bad_kills' }, 400);
   if (bosses > Math.floor((wave + 1) / 5) - Math.floor((from - 1) / 5)) return json({ error: 'bad_bosses' }, 400);
+  // Отчёт прошёл проверки: продлеваем «танк в бою» и уточняем волну — отклонённый отчёт блокировку не трогает
+  const live = tkLiveId(body.live);
+  if (live) { try { await DB.prepare('UPDATE tk_live SET wave = ?3, t = ?4 WHERE ss = ?1 AND live = ?2').bind(tkLiveSid(env, s.sid), live, wave, Date.now()).run(); } catch (e) { /* блокировка не должна ломать зачёт */ } }
 
   // Что по этому забегу уже учтено (боссы и убитые враги засчитываются только приростом)
   const seen = (await DB.prepare('SELECT bosses, kills, kx FROM tk_run WHERE id = ?1').bind(r.id).first()) || { bosses: 0, kills: 0, kx: null };
@@ -628,10 +643,29 @@ async function tkTables(env) {
     env.DB.prepare('CREATE INDEX IF NOT EXISTS acc_ident_acc ON acc_ident (acc)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS dc_beta (acc TEXT PRIMARY KEY, did TEXT NOT NULL, t INTEGER NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_run (id TEXT PRIMARY KEY, bosses INTEGER DEFAULT 0, kills INTEGER DEFAULT 0, t INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_live (ss TEXT PRIMARY KEY, live TEXT NOT NULL, tank TEXT, wave INTEGER, t INTEGER NOT NULL, hold INTEGER DEFAULT 0)'),
   ]);
   try { await env.DB.prepare('ALTER TABLE tk_rate ADD COLUMN kx TEXT').run(); } catch (e) { /* колонка уже есть */ } // убито врагов по типам (JSON) — для достижений
   try { await env.DB.prepare('ALTER TABLE tk_run ADD COLUMN kx TEXT').run(); } catch (e) { /* колонка уже есть */ } // что по типам уже учтено в этом забеге
+  try { await env.DB.prepare('ALTER TABLE tk_live ADD COLUMN hold INTEGER DEFAULT 0').run(); } catch (e) { /* колонка уже есть */ } // 1 — вкладка в фоне (телефон спит): блокировка держится до 15:30
   tkReady = true;
+}
+// ===== «Танк в бою»: одна живая запись на аккаунт =====
+// Вход в бой пишет строку на 15:30. Конец боя, смерть и выход снимают её тем же запросом сохранения (/api/tkp с end:1).
+// Пока запись жива, второй бой с этого аккаунта не начинается — ни во второй вкладке, ни на другом устройстве.
+// Блокировка на аккаунт, а не на танк: боезапас, опыт и «разбит» лежат в одной части на все танки и перетёрлись бы при двух боях.
+const TK_LIVE_MS = 75000; // вкладка с боем на экране: бьётся раз в 25 с, значит закрытая или упавшая освободит танк примерно через минуту
+const TK_PARK_MS = 930000; // вкладка ушла в фон или телефон уснул: сердце не бьётся, держим танк как раньше — 15:30, чтобы сон не отдал бой другому устройству
+const tkLiveId = v => (typeof v === 'string' ? v.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) : '');
+const tkLiveSid = (env, sid) => season(env, 'TANK_PROGRESS_SEASON') + '|' + sid;
+async function tkLiveTake(env, sid, live, tank, wave) {
+  const now = Date.now(), ss = tkLiveSid(env, sid);
+  const r = await env.DB.prepare('INSERT INTO tk_live (ss, live, tank, wave, t, hold) VALUES (?1, ?2, ?3, ?4, ?5, 0) ON CONFLICT(ss) DO UPDATE SET live = excluded.live, tank = excluded.tank, wave = excluded.wave, t = excluded.t, hold = 0 WHERE tk_live.live = excluded.live OR tk_live.t + CASE WHEN tk_live.hold = 1 THEN ?6 ELSE ?7 END < ?8').bind(ss, live, tank || '', wave || 0, now, TK_PARK_MS, TK_LIVE_MS, now).run();
+  if (r.meta && r.meta.changes) return null; // заняли сами или прежняя блокировка протухла
+  const row = await env.DB.prepare('SELECT live, tank, wave, t, hold FROM tk_live WHERE ss = ?1').bind(ss).first();
+  const win = row && row.hold ? TK_PARK_MS : TK_LIVE_MS;
+  if (!row || row.live === live || row.t + win < now) return null; // протухла между запросами — не блокируем
+  return { tank: row.tank || '', wave: row.wave || 0, until: row.t + win };
 }
 function tkMerge(k, cur, inc) {
   const out = Object.assign({}, cur);
@@ -707,6 +741,14 @@ async function apiTkp(req, env, json) {
   const ops = Array.isArray(body.ops) ? body.ops.slice(0, 20) : [], parts = Array.isArray(body.parts) ? body.parts.slice(0, 10) : [];
   await tkTables(env);
   const DB = env.DB, sid = season(env, 'TANK_PROGRESS_SEASON') + '|' + s.sid;
+  const live = tkLiveId(body.live), ended = body.end === 1 || body.end === true; // выход из боя: снимаем блокировку и сообщаем, свободен ли танк
+  if (live && ended) { try { await DB.prepare('DELETE FROM tk_live WHERE ss = ?1 AND live = ?2').bind(sid, live).run(); } catch (e) { /* пусто */ } }
+  if (live && !ended && (body.beat === 1 || body.beat === true || body.park === 1 || body.park === true)) { // удар сердца: вкладка жива; park — ушла в фон, держим дольше; чужая строка не совпадёт по live
+    const hold = body.park === 1 || body.park === true ? 1 : 0;
+    let mine; // 1 — строка наша, 0 — её забрало другое устройство; при сбое базы поля нет, и клиент бой не прерывает
+    try { const r = await DB.prepare('UPDATE tk_live SET t = ?3, hold = ?4 WHERE ss = ?1 AND live = ?2').bind(sid, live, Date.now(), hold).run(); const ch = r && r.meta && r.meta.changes; if (typeof ch === 'number') mine = ch > 0 ? 1 : 0; } catch (e) { /* без базы блокировки и нет */ }
+    return json(mine === undefined ? { ok: true } : { ok: true, mine }, 200, { 'Cache-Control': 'no-store' }); // дешёвое событие: ни журнала, ни разделов
+  }
   const cnt = await DB.prepare('SELECT (SELECT COUNT(*) FROM tk_part WHERE sid = ?1) AS b').bind(sid).first(), led = await DB.prepare('SELECT COUNT(*) AS a, COALESCE(SUM(d), 0) AS s FROM tk_ledger WHERE sid = ?1').bind(sid).first(); // один проход по журналу вместо двух
   cnt.a = led.a;
   let ep = 0;
@@ -756,6 +798,16 @@ async function apiTkp(req, env, json) {
     } else res[k] = { rev: row.rev, v: cur };
   }
   const out = { bal, empty, rejected, parts: res, ep };
+  if (body.load || ended) { // состояние «танк в бою» для меню: свой бой не показываем; на обычном сохранении лишнего запроса нет
+    let lv = null;
+    try {
+      const row = await DB.prepare('SELECT live, tank, wave, t, hold FROM tk_live WHERE ss = ?1').bind(sid).first();
+      const win = row && row.hold ? TK_PARK_MS : TK_LIVE_MS; // спящая вкладка держит танк до 15:30, живая — минуту
+      if (row && row.t + win > Date.now() && row.live !== live) lv = { tank: row.tank || '', wave: row.wave || 0, until: row.t + win };
+    } catch (e) { /* таблицы нет — считаем, что боя нет */ }
+    out.live = lv;
+  }
+  if (body.load && Math.random() < 0.02) { try { await DB.prepare('DELETE FROM tk_live WHERE t < ?1').bind(Date.now() - 604800000).run(); } catch (e) { /* пусто */ } } // старые строки чистим тем же редким проходом, что и tk_run
   if (body.load) {
     out.all = {};
     const l = await DB.prepare('SELECT k, rev, v FROM tk_part WHERE sid = ?1').bind(sid).all();
@@ -1204,18 +1256,31 @@ async function apiBossStart(req, env, json) {
   const e = await bossEvent(env, body.id);
   if (!e) return json({ error: 'no_event' }, 404);
   if (!bossLive(e)) return json({ error: e.hp_now <= 0 ? 'boss_dead' : 'not_active' }, 400);
-  const tank = String(body.tank || ''), m = /^([lmh])(\d{1,2})/.exec(tank);
+  const tank = String(body.tank || '').slice(0, 16), m = /^([lmh])(\d{1,2})/.exec(tank); // тот же предел, что в apiStart: в tk_live и в билет идёт короткий id танка
   if (!m || !BOSS_TANK[m[1] + m[2]] || +m[2] < e.minl || +m[2] > e.maxl) return json({ error: 'bad_tank' }, 400);
   if (!(await ownedTank(env, s, tank))) return json({ error: 'tank_not_owned' }, 400);
-  { const mm = await bossMine(env, s, e); if (mm.dayLeft <= 0) return json({ error: 'day_cap', me: mm }, 400); }
-  const day = bossDay();
-  await env.DB.prepare('INSERT OR IGNORE INTO tk_boss_day (eid, sid, day, used, resets) VALUES (?1, ?2, ?3, 0, 0)').bind(e.id, s.sid, day).run();
-  const u = await env.DB.prepare('UPDATE tk_boss_day SET used = used + 1 WHERE eid = ?1 AND sid = ?2 AND day = ?3 AND used < ?4 + COALESCE(gx, 0)').bind(e.id, s.sid, day, e.att).run();
-  if (!(u.meta && u.meta.changes)) return json({ error: 'no_attempts', me: await bossMine(env, s, e) }, 400);
-  const id = crypto.randomUUID(), t = Date.now();
-  await env.DB.prepare('INSERT INTO tk_boss_run (id, eid, sid, t, tank, fin) VALUES (?1, ?2, ?3, ?4, ?5, 0)').bind(id, e.id, s.sid, t, tank).run();
-  const run = await sign({ k: 'b', id, eid: e.id, sid: s.sid, tank, t, exp: t + 600000 }, env.SESSION_SECRET);
-  return json({ run, hpNow: e.hp_now, maxSec: Number(env.BOSS_MAX_SEC) || 120, me: await bossMine(env, s, e) });
+  const live = tkLiveId(body.live);
+  let held = false; // блокировка взята этим запросом — если бой не начнётся, её надо снять, иначе аккаунт занят до 15:30
+  if (live) { // бой с боссом — та же дверь, что и обычный бой
+    try { await tkTables(env); const busy = await tkLiveTake(env, s.sid, live, tank, -1); if (busy) return json({ error: 'busy', tank: busy.tank, wave: busy.wave, until: busy.until }, 409); held = true; } catch (e) { /* база недоступна — не мешаем */ }
+  }
+  const liveDrop = async () => { // снимаем только свою строку: чужой бой по этому live не совпадёт
+    if (!held) return;
+    held = false;
+    try { await env.DB.prepare('DELETE FROM tk_live WHERE ss = ?1 AND live = ?2').bind(tkLiveSid(env, s.sid), live).run(); } catch (e) { /* протухнет сама за 15:30 */ }
+  };
+  try {
+    const mm = await bossMine(env, s, e);
+    if (mm.dayLeft <= 0) { await liveDrop(); return json({ error: 'day_cap', me: mm }, 400); }
+    const day = bossDay();
+    await env.DB.prepare('INSERT OR IGNORE INTO tk_boss_day (eid, sid, day, used, resets) VALUES (?1, ?2, ?3, 0, 0)').bind(e.id, s.sid, day).run();
+    const u = await env.DB.prepare('UPDATE tk_boss_day SET used = used + 1 WHERE eid = ?1 AND sid = ?2 AND day = ?3 AND used < ?4 + COALESCE(gx, 0)').bind(e.id, s.sid, day, e.att).run();
+    if (!(u.meta && u.meta.changes)) { await liveDrop(); return json({ error: 'no_attempts', me: await bossMine(env, s, e) }, 400); }
+    const id = crypto.randomUUID(), t = Date.now();
+    await env.DB.prepare('INSERT INTO tk_boss_run (id, eid, sid, t, tank, fin) VALUES (?1, ?2, ?3, ?4, ?5, 0)').bind(id, e.id, s.sid, t, tank).run();
+    const run = await sign({ k: 'b', id, eid: e.id, sid: s.sid, tank, t, exp: t + 600000 }, env.SESSION_SECRET);
+    return json({ run, hpNow: e.hp_now, maxSec: Number(env.BOSS_MAX_SEC) || 120, me: await bossMine(env, s, e) });
+  } catch (err) { await liveDrop(); throw err; }
 }
 // ===== Админка из игры: ТТХ танков (правки хранятся на сервере и действуют у всех игроков) =====
 // Ключи: hp здоровье, sp скорость, tt поворот башни, dm урон выстрела, cd перезарядка (с), rk рикошет %, ab броня, pn пробитие, cal калибр, wt вес, n название
