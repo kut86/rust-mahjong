@@ -328,7 +328,7 @@ sv.kl=sv.kl&&typeof sv.kl=='object'?sv.kl:{};sv.lt=sv.lt&&typeof sv.lt=='object'
 /* Монеты ведутся как журнал: любое изменение sv.co копится в qPend (сумма ещё не отправленных операций), а сервер складывает их сам.
    Так устаревшая вкладка или повторная отправка не могут перезаписать баланс. coSilent — выставить баланс без записи операции (после ответа сервера). */
 let qPend=0,qIn=null,myEp=0,coV=0,prt={},sent={},cloudSt='',cloudBusy=false,cloudOn=false,cloudT=0,cloudFly=false,cloudAgain=0,adoptQ=null;
-try{const q=JSON.parse(localStorage.getItem('tk-q')||'{}');qPend=Math.round(+q.pend||0);qIn=q.inflight&&q.inflight.op?q.inflight:null}catch(e){}
+try{const q=JSON.parse(localStorage.getItem('tk-q')||'{}');qPend=Math.round(+q.pend||0);qIn=q.inflight&&q.inflight.op?q.inflight:null}catch(e){}try{const c=JSON.parse(localStorage.getItem('tk-cloud')||'{}');if(c&&c.prt&&c.sent){prt=c.prt;sent=c.sent}}catch(e){}const persistMeta=()=>{try{localStorage.setItem('tk-cloud',JSON.stringify({prt,sent}))}catch(e){}};const cloudForget=()=>{prt={};sent={};try{localStorage.removeItem('tk-cloud')}catch(e){}};const pendParts=()=>{const a=[];for(const k in PARTS){const j=JSON.stringify(partOf(k));if(j!==sent[k])a.push({k,base:prt[k]||0,v:partOf(k)})}return a};const SV0=defSv(),freshPart=k=>{const o={},p=Object.assign({},partOf(k));for(const f of PARTS[k])o[f]=SV0[f];if(k=='tanks'){delete o.lt;delete p.lt}return JSON.stringify(p)===JSON.stringify(o)}; // lt — только «последний танк класса», прогрессом не является
 function wrapCo(){coV=Math.max(0,Math.floor(+sv.co||0));Object.defineProperty(sv,'co',{enumerable:true,configurable:true,get:()=>coV,set:x=>{x=Math.max(0,Math.floor(+x||0));if(x!==coV){qPend+=x-coV;coV=x}}})}
 const coSilent=x=>{coV=Math.max(0,Math.floor(+x||0))};
 wrapCo();
@@ -438,7 +438,7 @@ let SUPR=0;function renderAuth(){const a=$('#au');a.innerHTML='';
 /* сезон прогресса: если владелец сменил TANK_PROGRESS_SEASON на сервере, сохранённый прогресс сбрасывается при заходе */
 function checkSeason(){return fetch(API+'/api/seasons').then(r=>r.json()).then(j=>{const cur=String(j.tank);let old=null;try{old=localStorage.getItem('tk-season')}catch(e){}
  if(old===cur)return;
- if(old!==null){if(started)return;sv=defSv();wrapCo();qPend=0;qIn=null;prt={};sent={};TKc=eff(TK());svs();$('#co').textContent=sv.co;$('#t2').textContent='Начался новый сезон: прогресс сброшен. Удачи!'}
+ if(old!==null){if(started)return;sv=defSv();wrapCo();qPend=0;qIn=null;cloudForget();TKc=eff(TK());svs();$('#co').textContent=sv.co;$('#t2').textContent='Начался новый сезон: прогресс сброшен. Удачи!'}
  try{localStorage.setItem('tk-season',cur)}catch(e){}}).catch(()=>{})}
 function startRun(){runTok=null;if(!tok)return;api('/api/start',{game:'tk'}).then(j=>{runTok=j.run}).catch(()=>{})}
 function report(w,sc,fin){if(tok&&runTok){const t=TK();api('/api/tank',{run:runTok,wave:w,score:sc,bosses,cls:t.c,tn:t.n,kills:runKills,kt:runKT,from:runFrom,fin:fin?1:0}).then(()=>achCheck(sc)).catch(()=>{})}}
@@ -465,21 +465,21 @@ function cloudFlush(ka){if(!tok||!cloudOn)return;if(cloudFly){cloudAgain=1;retur
  api('/api/tkp',{ops:op?[op]:[],parts,ep:myEp},{ka}).then(j=>{flyEnd();if(j.stale){qIn=null;qPend=0;if(!started&&!cloudBusy)cloudLoad();return}if(qIn===op)qIn=null;coSilent(j.bal+qPend);persistQ();let ch=false;
   for(const k in j.parts){const r=j.parts[k];prt[k]=r.rev;
    if(r.v){if(started&&!over){adoptQ=adoptQ||{};adoptQ[k]=r.v;sent[k]=js[k]}else{applyPart(k,r.v);sent[k]=JSON.stringify(partOf(k));ch=true}}else sent[k]=js[k]}
-  if(ch)cloudRefresh();cloudUI('☁ синхронизировано')}).catch(e=>{cloudFly=false;cloudAgain=0;cloudUI('☁ нет связи')})}
+  persistMeta();if(ch)cloudRefresh();cloudUI('☁ синхронизировано')}).catch(e=>{cloudFly=false;cloudAgain=0;cloudUI('☁ нет связи')})}
 /* Локальный прогресс принадлежит аккаунту ('tk-own'). Гостевой прогресс (владельца нет) забирает первый вошедший аккаунт;
    прогресс другого аккаунта не смешивается с текущим: локальные данные сбрасываются, берётся только облако этого аккаунта. */
 function bindOwner(){let own=null;try{own=localStorage.getItem('tk-own')}catch(e){}
- if(own&&me&&own!==me.sid){sv=defSv();wrapCo();qPend=0;qIn=null;prt={};sent={};adoptQ=null;try{localStorage.removeItem('tk-bak')}catch(e){}normSv();TKc=eff(TK());svs();persistQ();$('#co').textContent=sv.co}}
+ if(own&&me&&own!==me.sid){sv=defSv();wrapCo();qPend=0;qIn=null;cloudForget();adoptQ=null;try{localStorage.removeItem('tk-bak')}catch(e){}normSv();TKc=eff(TK());svs();persistQ();$('#co').textContent=sv.co}}
 function cloudLoad(){if(!tok)return Promise.resolve();bindOwner();cloudBusy=true;cloudUI('☁ загрузка…');
  const t0=setTimeout(()=>{if(cloudBusy){cloudBusy=false;cloudUI('☁ нет связи')}},5000);
- return api('/api/tkp',{ops:qIn?[qIn]:[],load:1}).then(j=>{clearTimeout(t0);const sentOp=qIn;qIn=null;cloudOn=true;try{localStorage.setItem('tk-own',me.sid)}catch(e){}
-  try{const ep=String(j.ep|0),old=localStorage.getItem('tk-ep');if(old!==ep&&!(old===null&&ep==='0')&&!started){sv=defSv();wrapCo();qPend=0;qIn=null;prt={};sent={};adoptQ=null;normSv();TKc=eff(TK());svs();persistQ();$('#co').textContent=sv.co;$('#t2').textContent='Прогресс был сброшен администрацией.'}if(!started)localStorage.setItem('tk-ep',ep);myEp=+ep||0}catch(e){}
-  if(j.empty){qIn={op:'init-'+uid(),d:Math.max(0,sv.co-(sentOp?j.bal:0))};qPend=0;cloudFlush()} // на сервере пусто — загружаем локальный прогресс
+ return api('/api/tkp',{ops:qIn?[qIn]:[],parts:Object.keys(sent).length?pendParts():[],load:1}).then(j=>{clearTimeout(t0);const sentOp=qIn;qIn=null;cloudOn=true;try{localStorage.setItem('tk-own',me.sid)}catch(e){}
+  try{const ep=String(j.ep|0),old=localStorage.getItem('tk-ep');if(old!==ep&&!(old===null&&ep==='0')&&!started){sv=defSv();wrapCo();qPend=0;qIn=null;cloudForget();adoptQ=null;normSv();TKc=eff(TK());svs();persistQ();$('#co').textContent=sv.co;$('#t2').textContent='Прогресс был сброшен администрацией.'}if(!started)localStorage.setItem('tk-ep',ep);myEp=+ep||0}catch(e){}
+  if(j.empty){qIn=null;const d=Math.max(0,sv.co-(sentOp?j.bal:0));qPend=0;if(d)qIn={op:'init-'+uid(),d};if(qIn||Object.keys(PARTS).some(k=>!freshPart(k)))cloudFlush()} // на сервере пусто — загружаем локальный прогресс; совсем новый аккаунт без прогресса ничего не пишет
   else{const loc={};for(const k in PARTS)loc[k]=JSON.parse(JSON.stringify(partOf(k)));
    for(const k in j.all){applyPart(k,j.all[k].v);prt[k]=j.all[k].rev;sent[k]=JSON.stringify(partOf(k))}
    if(j.all.tanks){sv.tk=[...new Set([...sv.tk,...(loc.tanks.tk||[])])];sv.lt=Object.assign({},loc.tanks.lt,sv.lt)}
    if(j.all.waves)for(const f of['mw','kl'])for(const c of['l','m','h'])sv[f][c]=Math.max(sv[f][c]||0,(loc.waves[f]||{})[c]||0);
-   coSilent(j.bal+qPend);persistQ();cloudRefresh()}
+   coSilent(j.bal+qPend);persistQ();persistMeta();cloudRefresh()}
   cloudBusy=false;cloudUI('☁ синхронизировано')}).catch(e=>{clearTimeout(t0);cloudBusy=false;cloudUI(e&&e.error=='no_db'?'☁ база не подключена':'☁ нет связи');setTimeout(cloudLoad,30000)})}
 
 /* ===== Картинки танков: папка img/tanks/ рядом с index.html. Чего нет — рисуется кодом ===== */
@@ -776,7 +776,7 @@ function waveScreen(get){const u=$('#up');pause=1;
 function showUp(){const wd=waveDone()||{first:false,bn:0},first=wd.first,rk=rewK(),bn=wd.bn;p.hp=Math.min(p.mhp,p.hp+150);let fixed=0;const cost=()=>Math.ceil(EC.rpb*Math.pow(EC.rpg,rpN));
  waveScreen(()=>({title:'Волна '+wave+' пройдена',rows:()=>'<span>Нанесено урона</span><b>'+Math.round(WS.d)+'</b><span>Уничтожено техники</span><b>'+WS.k+'</b><span>Убито боссов</span><b>'+WS.b+'</b><span>Опыт</span><b>+'+WS.xp+'</b><span>Монеты за волну</span><b>+'+WS.co+' 🪙</b><span>Броня</span><b>'+Math.round(p.hp/p.mhp*100)+'%</b>'+(first?'<span>Первое прохождение</span><b>+'+bn+' 🪙</b>':'')+(rk<1?'<span>Награда за слабую волну</span><b>×'+rk.toFixed(2)+'</b>':''),
   card:()=>'<div class="cd"><button data-k="rp"'+(fixed||sv.co<cost()||p.hp>=p.mhp?' disabled':'')+'><b>🔧</b>Полный ремонт<small>'+cost()+' 🪙</small></button></div>',
-  acts:{rp:{keep:1,fn:()=>{const c=cost();if(fixed||sv.co<c)return;sv.co-=c;rpN++;fixed=1;p.hp=p.mhp;svs();$('#co').textContent=sv.co}},nx:{cl:'cl',l:'Следующая волна ▶',fn:()=>startWave()},ex:{l:'Выход',fn:()=>{report(wave,score,1);endScr('Волна '+wave+' пройдена')}}},
+  acts:{rp:{keep:1,fn:()=>{const c=cost();if(fixed||sv.co<c)return;sv.co-=c;rpN++;fixed=1;p.hp=p.mhp;svs();cloudFlush();$('#co').textContent=sv.co}},nx:{cl:'cl',l:'Следующая волна ▶',fn:()=>startWave()},ex:{l:'Выход',fn:()=>{report(wave,score,1);endScr('Волна '+wave+' пройдена')}}},
   bar:['nx','ex']}))}
 // экран смерти: тот же вид, что у пройденной волны, но без «Полного ремонта» — ремонт тем же doRepair, затем «Играть» на выбранную волну
 function dieScreen(done,ttl,xtl){const t=TK();
@@ -932,7 +932,7 @@ function garage(){const u=$('#up');let h='',body='';
   body=`<div class='cd'>${Object.entries(CL).map(([k,nm])=>`<button data-c='${k}' style='border-color:${gcl==k?'#e8a73a':'transparent'}'>${nm}</button>`).join('')}</div>${treeHTML(gcl)}`}
 ovStat();wselR();
  u.innerHTML=`<h2>Гараж · ${sv.co} 🪙</h2>${h}${body}<button class='cl'>Назад</button>`;u.classList.remove('h');
- const sync=()=>{svs();TKc=eff(TK());$('#co').textContent=sv.co};
+ const sync=()=>{svs();cloudFlush();TKc=eff(TK());$('#co').textContent=sv.co};
  u.querySelectorAll("[data-a='shop']").forEach(b=>b.onclick=()=>{gshop=1;gmsg='';garage()});
  u.querySelectorAll("[data-a='shopback']").forEach(b=>b.onclick=()=>{gshop=0;gmsg='';garage()});
  u.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{gcl=b.dataset.c;garage()});
