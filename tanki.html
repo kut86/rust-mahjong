@@ -105,15 +105,23 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 @keyframes evb{0%,100%{opacity:0}4%{opacity:1}7%{opacity:0}10%{opacity:1}14%{opacity:0}}
 #ov>*,#evw .bx{zoom:var(--mz,1)}
 #wsel{scrollbar-color:rgba(160,200,255,.45) transparent}
-/* ПК: кнопки волн, классов и меню отзываются на курсор и нажатие (только при реальной мыши) */
+/* ПК: кнопки волн, классов, меню и экрана боя отзываются на курсор и нажатие (только при реальной мыши) */
 @media (hover:hover) and (pointer:fine){
-#ov button{cursor:pointer;transition:transform .12s,filter .12s,border-color .12s,background .12s,box-shadow .12s}
+#ov button,#up button,#pp button,#dz button,#pz button,#sh button,#sb button,#mn,#ps,#trb button,#evw button{cursor:pointer;transition:transform .12s,filter .12s,border-color .12s,background .12s,box-shadow .12s}
+#ov button:disabled,#up button:disabled{cursor:default}
 #ov #wsel button:hover,#ov #wtabs button:hover:not(:disabled){border-color:#9cc6ff;background:rgba(38,78,140,.75);transform:translateY(-2px);box-shadow:0 3px 0 rgba(0,0,0,.35),0 0 10px rgba(120,190,255,.35)}
 #ov #wsel button:active,#ov #wtabs button:active:not(:disabled){transform:translateY(1px) scale(.95);box-shadow:none;transition-duration:.05s}
 #ov #wsel button.on:hover{border-color:#f2c14e;background:#4a4228}
-#ov>button:hover{filter:brightness(1.12);transform:translateY(-1px)}
-#ov>button:active{transform:translateY(1px)}
-#wsel button:focus-visible,#wtabs button:focus-visible,#ov>button:focus-visible{outline:2px solid #9cc6ff;outline-offset:2px}
+#ov>button:hover{filter:brightness(1.14);transform:translateY(-2px);box-shadow:0 5px 14px rgba(0,0,0,.42),0 0 0 2px rgba(156,198,255,.5)}
+#up button:hover:not(:disabled){filter:brightness(1.14);transform:translateY(-2px);outline:2px solid rgba(156,198,255,.8);outline-offset:2px;box-shadow:0 5px 14px rgba(0,0,0,.42)}
+#pp button:hover,#dz button:hover,#pz button:hover,#sh button:hover,#sb button:hover,#mn:hover,#ps:hover,#ov #trb #frb:hover:not(:disabled),#ov #trb #gemb:hover,#evw button:hover:not(:disabled){filter:brightness(1.14);transform:translateY(-2px);box-shadow:0 5px 14px rgba(0,0,0,.42),0 0 0 2px rgba(156,198,255,.5)}
+#ov>button:active,#up button:active:not(:disabled),#pp button:active,#dz button:active,#pz button:active,#sh button:active,#sb button:active,#mn:active,#ps:active,#ov #trb #frb:active,#ov #trb #gemb:active,#evw button:active:not(:disabled){transform:translateY(1px);filter:brightness(.97);box-shadow:none;transition-duration:.05s}
+#wsel button:focus-visible,#wtabs button:focus-visible,#ov>button:focus-visible,#up button:focus-visible,#pp button:focus-visible,#dz button:focus-visible,#pz button:focus-visible,#sh button:focus-visible,#sb button:focus-visible,#mn:focus-visible,#ps:focus-visible,#trb button:focus-visible,#evw button:focus-visible{outline:2px solid #9cc6ff;outline-offset:2px}
+}
+/* Телефон: кнопка плавно проваливается под пальцем (ховера на телефоне нет) */
+@media (hover:none){
+#ov button,#up button,#pp button,#dz button,#pz button,#sh button,#sb button,#mn,#ps,#trb button,#evw button{transition:transform .12s ease}
+#ov button:active:not(:disabled):not(.evc),#up button:active:not(:disabled),#pp button:active,#dz button:active,#pz button:active,#sh button:active,#sb button:active,#mn:active,#ps:active,#trb button:active:not(:disabled),#evw button:active:not(:disabled){transform:translateY(1px) scale(.98)}
 }
 @media (min-width:900px){#evs{max-width:min(1120px,100%)}#evt{justify-content:safe center}#ov .evc{flex:0 1 330px;width:auto;min-width:250px}#evt:has(.bg) .evc{flex:0 0 330px}}
 #wbh{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 54px);width:min(64vw,440px);display:none;pointer-events:none;z-index:3;font-weight:700;text-shadow:0 1px 3px #000}
