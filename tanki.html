@@ -409,11 +409,11 @@ function install(t,m,L){if(own(t.id)&&L>=1&&L<=modLv(t.id,m))(sv.eq[t.id]=sv.eq[
 function skUp(t,k){const r=skR(t.id,k)+1;if(!own(t.id)||!maxed(t.id))return'Навыки открываются после прокачки всех модулей';if(r>5)return'';const x=SXP(t,r),g=SGD(t,r);if((sv.xp[t.id]||0)<x)return'Не хватает опыта на этом танке';if(sv.co<g)return'Не хватает монет';sv.xp[t.id]-=x;sv.co-=g;const o=sv.sk[t.id]=sv.sk[t.id]||{on:''};o[k]=r;if(!o.on)o.on=k;return''}
 function skSel(t,k){if(own(t.id)&&maxed(t.id)&&skR(t.id,k)>0)(sv.sk[t.id]=sv.sk[t.id]||{on:''}).on=k}
 /* защита от нескольких вкладок: у сохранения есть номер ревизии. Устаревшая вкладка (открытая раньше, пока в другой шёл прогресс)
-   больше не перезаписывает свежий прогресс, а перезагружается и берёт актуальный. Раз в 5 минут делается резервная копия в 'tk-bak'. */
+   больше не перезаписывает свежий прогресс, а перезагружается и берёт актуальный. Скрытая вкладка этого не делает: она обновится, когда её покажут. Раз в 5 минут делается резервная копия в 'tk-bak'. */
 let myRev=sv.rev|0,bakT=0,staleF=0,reloading=false,lastBody=JSON.stringify(Object.assign({},sv,{rev:0}));
 const storedRev=()=>{try{return(JSON.parse(localStorage.getItem('tk')||'{}').rev|0)}catch(e){return myRev}};
 // перезагрузка не чаще раза в 15 секунд и только если сохранение в другой вкладке действительно новее — иначе вкладки гоняли бы друг друга по кругу
-function staleTab(){if(reloading)return;if(!started||over){let t=0;try{t=+sessionStorage.getItem('tk-rl')||0}catch(e){}if(Date.now()-t<15000)return;reloading=true;try{sessionStorage.setItem('tk-rl',Date.now());sessionStorage.setItem('tk-msg','Прогресс был обновлён в другой вкладке — загружена свежая версия.')}catch(e){}location.reload()}else if(!staleF){staleF=1;try{banner('Прогресс обновлён в другой вкладке — после забега страница перезагрузится')}catch(e){}}}
+function staleTab(){if(reloading)return;if(document.hidden)return;if(!started||over){let t=0;try{t=+sessionStorage.getItem('tk-rl')||0}catch(e){}if(Date.now()-t<15000)return;reloading=true;try{sessionStorage.setItem('tk-rl',Date.now());sessionStorage.setItem('tk-msg','Прогресс был обновлён в другой вкладке — загружена свежая версия.')}catch(e){}location.reload()}else if(!staleF){staleF=1;try{banner('Прогресс обновлён в другой вкладке — после забега страница перезагрузится')}catch(e){}}}
 // записываем только при реальных изменениях и никогда поверх более новой записи или во время перезагрузки
 const svs=()=>{if(reloading)return;try{const body=JSON.stringify(Object.assign({},sv,{rev:0}));const raw=localStorage.getItem('tk');if(raw){let o=null;try{o=JSON.parse(raw)}catch(e){}if(o&&(o.rev|0)>myRev){staleTab();return}if(body===lastBody&&o&&(o.rev|0)===myRev)return;
   if(Date.now()-bakT>3e5){localStorage.setItem('tk-bak',raw);bakT=Date.now()}}
@@ -470,7 +470,10 @@ function cloudFlush(ka){if(!tok||!cloudOn)return;if(cloudFly){cloudAgain=1;retur
    прогресс другого аккаунта не смешивается с текущим: локальные данные сбрасываются, берётся только облако этого аккаунта. */
 function bindOwner(){let own=null;try{own=localStorage.getItem('tk-own')}catch(e){}
  if(own&&me&&own!==me.sid){sv=defSv();wrapCo();qPend=0;qIn=null;cloudForget();adoptQ=null;try{localStorage.removeItem('tk-bak')}catch(e){}normSv();TKc=eff(TK());svs();persistQ();$('#co').textContent=sv.co}}
-function cloudLoad(){if(!tok)return Promise.resolve();bindOwner();cloudBusy=true;cloudUI('☁ загрузка…');
+/* Повтор загрузки после сбоя: 30 → 60 → 120 с, дальше 2–5 минут, со случайным разбросом, чтобы вкладки и устройства не били по базе разом.
+   Скрытая вкладка повторов не делает: загрузка пойдёт, когда её покажут. */
+let cloudMiss=0,cloudWaitT=0;const cloudWait=()=>{clearTimeout(cloudWaitT);cloudWaitT=0;if(!tok||document.hidden)return;const n=Math.min(cloudMiss++,3),d=Math.min(3e5,3e4*Math.pow(2,n)*(.5+Math.random()));cloudWaitT=setTimeout(cloudLoad,Math.round(d))};
+function cloudLoad(){clearTimeout(cloudWaitT);cloudWaitT=0;if(!tok)return Promise.resolve();bindOwner();cloudBusy=true;cloudUI('☁ загрузка…');
  const t0=setTimeout(()=>{if(cloudBusy){cloudBusy=false;cloudUI('☁ нет связи')}},5000);
  return api('/api/tkp',{ops:qIn?[qIn]:[],parts:Object.keys(sent).length?pendParts():[],load:1}).then(j=>{clearTimeout(t0);const sentOp=qIn;qIn=null;cloudOn=true;try{localStorage.setItem('tk-own',me.sid)}catch(e){}
   try{const ep=String(j.ep|0),old=localStorage.getItem('tk-ep');if(old!==ep&&!(old===null&&ep==='0')&&!started){sv=defSv();wrapCo();qPend=0;qIn=null;cloudForget();adoptQ=null;normSv();TKc=eff(TK());svs();persistQ();$('#co').textContent=sv.co;$('#t2').textContent='Прогресс был сброшен администрацией.'}if(!started)localStorage.setItem('tk-ep',ep);myEp=+ep||0}catch(e){}
@@ -480,7 +483,7 @@ function cloudLoad(){if(!tok)return Promise.resolve();bindOwner();cloudBusy=true
    if(j.all.tanks){sv.tk=[...new Set([...sv.tk,...(loc.tanks.tk||[])])];sv.lt=Object.assign({},loc.tanks.lt,sv.lt)}
    if(j.all.waves)for(const f of['mw','kl'])for(const c of['l','m','h'])sv[f][c]=Math.max(sv[f][c]||0,(loc.waves[f]||{})[c]||0);
    coSilent(j.bal+qPend);persistQ();persistMeta();cloudRefresh()}
-  cloudBusy=false;cloudUI('☁ синхронизировано')}).catch(e=>{clearTimeout(t0);cloudBusy=false;cloudUI(e&&e.error=='no_db'?'☁ база не подключена':'☁ нет связи');setTimeout(cloudLoad,30000)})}
+  cloudBusy=false;cloudMiss=0;cloudUI('☁ синхронизировано')}).catch(e=>{clearTimeout(t0);cloudBusy=false;cloudUI(e&&e.error=='no_db'?'☁ база не подключена':'☁ нет связи');cloudWait()})}
 
 /* ===== Картинки танков: папка img/tanks/ рядом с index.html. Чего нет — рисуется кодом ===== */
 const TIMG='img/tanks/',TVER='1',TI={},TSZ=2.4; // TVER — меняйте при замене картинок (сброс кэша); TSZ — размер танка относительно его радиуса
@@ -793,7 +796,7 @@ function buildMap(l){ob=[];paintGround();bl=[];mn=[];wk=[];const B=(a,b,w,h,s)=>
  else for(let i=0;i<N(14*OK);i++){const s=i<N(4*OK),ww=s?S*2:w,h=s?S*1.2:w;B(R(S,GW-S-ww),R(S,GH-S-h),ww,h,s)}
  fixCrates(); ob=ob.filter(o=>Math.hypot(o.x+o.w/2-p.x,o.y+o.h/2-p.y)>S*3+Math.max(o.w,o.h)/2)}
 $('#shop').onclick=()=>{gdr=null;gcl=TK().c;gtk=null;gmsg='';gsk=0;gshop=0;garage()}
-selW=MW()+1;wselR();addEventListener('pagehide',()=>{svs();cloudFlush(true)});addEventListener('visibilitychange',()=>{if(document.hidden){svs();cloudFlush(true)}});addEventListener('online',()=>{if(!tok)return;if(!cloudOn){if(!cloudBusy)cloudLoad();return}if(!cloudHas()){cloudUI('☁ синхронизировано');return}if(started&&!over){cloudUI('☁ синхронизируем после боя');return}cloudUI('☁ синхронизируем…');cloudFlush()});addEventListener('offline',()=>{if(tok)cloudUI('☁ нет связи')});$('#co').textContent=sv.co;
+selW=MW()+1;wselR();addEventListener('pagehide',()=>{svs();cloudFlush(true)});addEventListener('visibilitychange',()=>{if(document.hidden){svs();cloudFlush(true);clearTimeout(cloudWaitT);cloudWaitT=0}else if(!cloudWaitT&&!cloudOn&&!cloudBusy)cloudWait()});addEventListener('online',()=>{if(!tok)return;if(!cloudOn){if(!cloudBusy)cloudLoad();return}if(!cloudHas()){cloudUI('☁ синхронизировано');return}if(started&&!over){cloudUI('☁ синхронизируем после боя');return}cloudUI('☁ синхронизируем…');cloudFlush()});addEventListener('offline',()=>{if(tok)cloudUI('☁ нет связи')});$('#co').textContent=sv.co;
 // Портал Командира: молния бьёт в точку недалеко от босса, раскрывается портал, из него выходит танк (pd — задержка, с; pr — расстояние от босса, клеток)
 function portalOpen(b){const rr=(TY.B.pr==null?4:TY.B.pr)*S,d=Math.max(.2,TY.B.pd==null?1.1:TY.B.pd),mr=TY.s.r*S;let x=b.x,y=b.y;
  for(let i=0;i<8;i++){const a=R(2*PI),dd=rr*R(.7,1.15),cx=C(b.x+Math.cos(a)*dd,mr,GW-mr),cy=C(b.y+Math.sin(a)*dd,mr,GH-mr);x=cx;y=cy;if(Math.hypot(cx-p.x,cy-p.y)>S*2.5&&!pz.some(q=>Math.hypot(cx-q.x,cy-q.y)<S*1.8)&&!ob.some(o=>cx>o.x-mr&&cx<o.x+o.w+mr&&cy>o.y-mr&&cy<o.y+o.h+mr))break}
