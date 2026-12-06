@@ -303,12 +303,27 @@
   function el(t, css, txt) { var e = document.createElement(t); if (css) e.style.cssText = css; if (txt != null) e.textContent = txt; return e; }
   function fmt(t) { var d = new Date(t); return d.toLocaleDateString('ru-RU') + ' ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }); }
   function close() { if (cur) { cur.remove(); cur = null; } }
+  // Телефон: кнопки окна плавно проваливаются под пальцем, а когда палец отпускают — мягко отскакивают назад. На компьютере вид не меняется.
+  function stl() {
+    if (document.getElementById('sup-tap')) return;
+    var s = document.createElement('style'); s.id = 'sup-tap';
+    s.textContent = '@media (hover:none){.sup-ov button{transition:transform .26s cubic-bezier(.34,1.55,.64,1)}.sup-ov button:active:not(:disabled){transform:translateY(2px) scale(.95);transition:transform .09s ease-out}' +
+      '.sup-ov button.sup-up{animation:sup-bnc .32s ease-out}@keyframes sup-bnc{0%{transform:translateY(2px) scale(.95)}55%{transform:translateY(-1px) scale(1.02)}100%{transform:none}}}';
+    document.head.appendChild(s);
+  }
   var STT = { 0: ['⏳ Ждёт ответа администрации', '#f2c14e'], 1: ['👀 Прочитано, ждите ответа', '#f2c14e'], 2: ['💬 Есть ответ администрации', '#6fe08a'], 3: ['✅ Решено', '#6fe08a'] };
   function open(api, logout, ban) {
     if (cur) cur.remove();
     var ov = el('div', 'position:fixed;inset:0;background:' + (ban ? 'rgba(10,10,12,.97)' : 'rgba(0,0,0,.7)') + ';display:flex;align-items:center;justify-content:center;z-index:100000;padding:16px;overflow:auto;font-family:"Trebuchet MS",Verdana,sans-serif');
     var box = el('div', 'background:#23272a;color:#e9e4d8;border:1px solid #3a4044;border-top:5px solid ' + (ban ? '#c0392b' : '#c2511f') + ';border-radius:12px;padding:20px;max-width:460px;width:100%;max-height:94vh;overflow:auto;text-align:left;box-sizing:border-box;-webkit-user-select:text;user-select:text');
-    ov.appendChild(box); document.body.appendChild(ov); cur = ov;
+    stl(); ov.className = 'sup-ov'; ov.appendChild(box); document.body.appendChild(ov); cur = ov;
+    // палец отпустили — кнопка не просто возвращается, а чуть подпрыгивает (только на телефоне)
+    if (W.matchMedia && W.matchMedia('(hover:none)').matches) ov.addEventListener('pointerup', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('button') : null;
+      if (!b || b.disabled || b.classList.contains('sup-up')) return;
+      b.classList.add('sup-up');
+      b.addEventListener('animationend', function h() { b.classList.remove('sup-up'); b.removeEventListener('animationend', h); });
+    });
     var inp = 'width:100%;box-sizing:border-box;background:#16181a;color:#e9e4d8;border:1px solid #3a4044;border-radius:8px;padding:9px;font:inherit;font-size:15px';
     var btn = 'font:inherit;background:#c2511f;color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer', grey = btn.replace('#c2511f', '#3a4044');
     var tab = 'c';
