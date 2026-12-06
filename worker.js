@@ -1054,6 +1054,7 @@ async function bossTables(env) {
   try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN st TEXT').run(); } catch (e) { /* колонка уже есть */ } // ТТХ мирового босса: JSON ar/he/hit/cd1/cd2/dm/sp/cdm, у каждого босса свои
   try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN skin TEXT').run(); } catch (e) { /* колонка уже есть */ } // папка скина босса в img/tanks (пусто — boss/world)
   try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN skin_z REAL').run(); } catch (e) { /* колонка уже есть */ } // множитель размера картинки скина, 0.3–3
+  try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN stl TEXT').run(); } catch (e) { /* колонка уже есть */ } // стиль текста события: JSON {'t':…,'b':…} — название и текст, у каждого события свои
   bossReady = true;
 }
 const bossRate = (env) => Math.max(1, Number(env.BOSS_RATE) || 300);
@@ -1077,6 +1078,32 @@ const EV_IMG = /^img\/events\/[A-Za-z0-9_\-/.]{1,80}\.(png|webp|gif|jpe?g|svg)$/
 const evImg = (v) => { const s = String(v || '').trim(); return (EV_IMG.test(s) && s.indexOf('..') < 0) || /^https:\/\/[^\s"'()<>\\]{4,290}$/.test(s) ? s : ''; };
 // кадр картинки плашки: точка (0–1), которая попадает в проценты background-position
 const evCrop = (v, d) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000 : d; };
+// Стиль текста события (tk_event.stl): {'t':{…},'b':{…}} — название и текст отдельно. Из базы в игру попадают только
+// известные ключи, числа в границах и цвет #rrggbb: ни CSS, ни HTML из базы не берётся, текст по-прежнему выводится через esc().
+const EV_STF = ['sys', 'geo', 'mono', 'nar'], EV_STA = ['left', 'center', 'right'], EV_STN = { s: [0.6, 2.5], w: [400, 900], i: [0, 1], u: [0, 1], ls: [-0.05, 0.2], sh: [0, 1] }; // шрифты, выравнивание, границы чисел (размер, жирность, флаги, трекинг в em)
+function evStlClean(v) { // объект или строка JSON → JSON только с разрешёнными полями; пусто → null (оформление события как раньше)
+  let x = v;
+  if (typeof x === 'string') { try { x = JSON.parse(x); } catch (e) { return null; } }
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  const one = (o) => {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+    const r = {};
+    for (const k of ['f', 's', 'c', 'w', 'i', 'u', 'ls', 'sh', 'al']) {
+      const val = o[k];
+      if (val === undefined || val === null || val === '') continue;
+      if (k === 'f') { if (EV_STF.indexOf(val) >= 0) r.f = val; } // семейство шрифта — только из списка
+      else if (k === 'al') { if (EV_STA.indexOf(val) >= 0) r.al = val; } // выравнивание — только left/center/right
+      else if (k === 'c') { const s = String(val).toLowerCase(); if (/^#[0-9a-f]{6}$/.test(s)) r.c = s; } // цвет — только #rrggbb
+      else { const n = Number(val), g = EV_STN[k]; if (!Number.isFinite(n) || !g) continue; const m = Math.max(g[0], Math.min(g[1], n)); r[k] = k === 'w' ? Math.round(m / 100) * 100 : (k === 's' || k === 'ls') ? Math.round(m * 100) / 100 : Math.round(m); }
+    }
+    return Object.keys(r).length ? r : null;
+  };
+  const o = {}, t = one(x.t), b = one(x.b);
+  if (t) o.t = t;
+  if (b) o.b = b;
+  return Object.keys(o).length ? JSON.stringify(o) : null;
+}
+const evStlOut = (v) => { const s = evStlClean(v); if (!s) return null; try { return JSON.parse(s); } catch (e) { return null; } };
 // ТТХ мирового босса у конкретного события (tk_event.st): те же границы, что у ty:W в TY_KEYS. Пустое поле — заводское значение, а не общий ty:W.
 const WB_ST = { ar: [0.1, 10], he: [0, 2], hit: [0, 1], cd1: [1, 60], cd2: [1, 60], dm: [0, 5], sp: [0.1, 10], cdm: [0.3, 30] };
 function wbStClean(v) { // строка JSON или объект → JSON только с известными ключами и числами в границах, иначе null; пустой набор → '{}' (свои ТТХ с заводскими значениями)
@@ -1096,7 +1123,7 @@ const wbSkinZ = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0
 const evOut = (env, e) => ({
   id: e.id, type: e.type, title: e.title, text: e.text, img: e.img || '', imgX: evCrop(e.img_x, 0.5), imgY: evCrop(e.img_y, 0.5), hp: e.hp, hpNow: e.hp_now, att: e.att, rst: e.rst,
   prices: bossPrices(env, e), from: e.from_t, to: e.to_t, rate: bossRate(env), dayCap: e.type === 'boss' ? bossDayCap(env, e) : 0, min: e.minl, max: e.maxl, dead: e.type === 'boss' && e.hp_now <= 0,
-  st: e.type === 'boss' ? wbStOut(e.st) : null, skin: e.type === 'boss' ? wbSkin(e.skin) : '', skinZ: e.type === 'boss' ? wbSkinZ(e.skin_z) : 1,
+  st: e.type === 'boss' ? wbStOut(e.st) : null, skin: e.type === 'boss' ? wbSkin(e.skin) : '', skinZ: e.type === 'boss' ? wbSkinZ(e.skin_z) : 1, stl: evStlOut(e.stl),
 });
 const cmpAt = new Map(); // когда этот изолят последний раз сворачивал журнал аккаунта: чаще, чем раз в 10 минут, не сворачиваем (сама свёртка читает весь журнал)
 function cmpDue(key, ttl) { const n = Date.now(), t0 = cmpAt.get(key) || 0; if (n - t0 < (ttl || 600000)) return false; if (cmpAt.size > 500) cmpAt.clear(); cmpAt.set(key, n); return true; }
@@ -1778,8 +1805,8 @@ async function bossAdmin(env, a) {
     const hp = type === 'boss' ? num(a.hp, 100000, 100, 100000000) : 0, id = (type === 'boss' ? 'b' : 'n') + now.toString(36);
     const minl = num(a.min, 8, 1, 10), maxl = num(a.max, 10, 1, 10);
     const prices = a.prices ? JSON.stringify(String(a.prices).split(',').map((v) => Math.round(Number(v))).filter((v) => v > 0).slice(0, 10)) : null;
-    await env.DB.prepare('INSERT INTO tk_event (id, type, title, text, img, hp, hp_now, att, rst, prices, from_t, to_t, minl, maxl, state, t, aw, del_h, img_x, img_y, st, skin, skin_z) VALUES (?1,?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?11,?12,?13,\'on\',?14,?15,?16,?17,?18,?19,?20,?21)')
-      .bind(id, type, String(a.title || (type === 'boss' ? 'Мировой босс' : 'Объявление')).slice(0, 60), String(a.text || (type === 'boss' ? 'Общий враг для всего сервера. Каждый удар по боссу снимает часть его здоровья, а за нанесённый урон вы получаете золото.' : '')).slice(0, 600), evImg(a.img), hp, num(a.att, 3, 1, 50), num(a.rst, 3, 0, 10), prices, from, to, Math.min(minl, maxl), Math.max(minl, maxl), now, awClean(a.aw), a.del === undefined || a.del === '' ? null : num(a.del, 24, 0, 720), evCrop(a.x, 0.5), evCrop(a.y, 0.5), type === 'boss' ? (wbStClean(a.st) || '{}') : null, type === 'boss' ? wbSkin(a.skin) || null : null, type === 'boss' ? wbSkinZ(a.skinz) : 1).run();
+    await env.DB.prepare('INSERT INTO tk_event (id, type, title, text, img, hp, hp_now, att, rst, prices, from_t, to_t, minl, maxl, state, t, aw, del_h, img_x, img_y, st, skin, skin_z, stl) VALUES (?1,?2,?3,?4,?5,?6,?6,?7,?8,?9,?10,?11,?12,?13,\'on\',?14,?15,?16,?17,?18,?19,?20,?21,?22)')
+      .bind(id, type, String(a.title || (type === 'boss' ? 'Мировой босс' : 'Объявление')).slice(0, 60), String(a.text || (type === 'boss' ? 'Общий враг для всего сервера. Каждый удар по боссу снимает часть его здоровья, а за нанесённый урон вы получаете золото.' : '')).slice(0, 600), evImg(a.img), hp, num(a.att, 3, 1, 50), num(a.rst, 3, 0, 10), prices, from, to, Math.min(minl, maxl), Math.max(minl, maxl), now, awClean(a.aw), a.del === undefined || a.del === '' ? null : num(a.del, 24, 0, 720), evCrop(a.x, 0.5), evCrop(a.y, 0.5), type === 'boss' ? (wbStClean(a.st) || '{}') : null, type === 'boss' ? wbSkin(a.skin) || null : null, type === 'boss' ? wbSkinZ(a.skinz) : 1, evStlClean(a.stl)).run(); // стиль текста — у объявлений и боссов одинаково
     return { ok: true, id, type, hp, from, to };
   }
   if (act === 'hp') {
@@ -1825,6 +1852,7 @@ async function bossAdmin(env, a) {
     if (a.st !== undefined) add('st', wbStClean(a.st)); // ТТХ этого босса; пустой набор — '{}', заводские значения
     if (a.skin !== undefined) add('skin', wbSkin(a.skin) || null); // скин этого босса (пусто — boss/world)
     if (a.skinz !== undefined) add('skin_z', wbSkinZ(a.skinz));
+    if (a.stl !== undefined) add('stl', evStlClean(a.stl)); // стиль текста: {'t':…,'b':…} или пусто (как раньше)
     if (a.days !== undefined && a.days !== '') add('to_t', Date.now() + num(a.days, 7, 1, 60) * DAY);
     if (!sets.length) return { error: 'nothing' };
     vals.push(id);
@@ -1838,7 +1866,7 @@ async function bossAdmin(env, a) {
     await env.DB.prepare('UPDATE tk_event SET state = ?1 WHERE id = ?2').bind(st, row.id).run();
     return { ok: true, id: row.id, state: st };
   }
-  const rows = (await env.DB.prepare('SELECT id, type, title, text, img, img_x, img_y, hp, hp_now, att, rst, prices, minl, maxl, state, from_t, to_t, aw, del_h, dead_t, st, skin, skin_z FROM tk_event ORDER BY t DESC LIMIT 25').all()).results || [];
+  const rows = (await env.DB.prepare('SELECT id, type, title, text, img, img_x, img_y, hp, hp_now, att, rst, prices, minl, maxl, state, from_t, to_t, aw, del_h, dead_t, st, skin, skin_z, stl FROM tk_event ORDER BY t DESC LIMIT 25').all()).results || [];
   return { events: rows };
 }
 async function bossAdminHttp(req, url, env) {
