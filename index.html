@@ -19,7 +19,7 @@
   --face:#e6dbbf;--edge:#a89a74;color-scheme:dark;
 }
 *{box-sizing:border-box}
-html,body{min-height:100%;margin:0}
+html,body{min-height:100%;margin:0;touch-action:pan-x pan-y}
 body{background:var(--bg);color:var(--text);font-family:"Trebuchet MS",Verdana,sans-serif;user-select:none;-webkit-user-select:none}
 h1{margin:0;font:700 2.2rem Impact,"Arial Narrow",sans-serif;letter-spacing:.04em;color:var(--rustHi);text-align:center}
 button{font:inherit;background:var(--rust);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
@@ -184,6 +184,10 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 </div></div>
 
 <script src="frames.js"></script>
+<script>
+/* Масштаб страницы фиксирован: Ctrl/⌘+колесо, щипок (Safari gesture) и двухпальцевый щипок на Android не меняют зум */
+(function(){const off=e=>e.preventDefault();addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)off(e)},{passive:false});['gesturestart','gesturechange','gestureend'].forEach(t=>addEventListener(t,off,{passive:false}));const pch=e=>{if(e.touches&&e.touches.length>1)off(e)};addEventListener('touchstart',pch,{passive:false});addEventListener('touchmove',pch,{passive:false});addEventListener('touchend',e=>{if(e.touches&&e.touches.length)off(e)},{passive:false})})();
+</script>
 <script>
 // Адрес вашего сервера (Cloudflare Worker)
 var API=location.hostname.indexOf('pinachet164')>=0?'https://rust-mahjong-api.pinachet164.workers.dev':'https://rust-mahjong-api.rust-pve.workers.dev';
