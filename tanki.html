@@ -651,6 +651,8 @@ function ovStat(){if(typeof dqLoad=='function'&&Date.now()-dqT>20000)dqLoad();co
  if(g)g.disabled=false;
  e.textContent='Танк «'+t.n+'» '+(br?'разбит — нужен ремонт':'к бою готов');e.style.color=br?'#ff8a7a':'#8fd48a';$('#t1').textContent=endTtl||(br?'Танк уничтожен':'К бою готов')}
 function ppShow(h,t,btns){$('#pph').textContent=h;$('#ppt').textContent=t;const b=$('#ppb');b.innerHTML='';for(const[l,fn,c]of btns){const x=document.createElement('button');x.textContent=l;if(c)x.style.cssText=c;x.onclick=()=>{$('#pp').classList.remove('s');if(fn)fn()};b.appendChild(x)}$('#pp').classList.add('s')}
+// Покупка за 💎 — только после вопроса про намерение: клик по кнопке открывает окно, запрос уходит из «Да» и только один раз.
+function gemAsk(what,p,fn){let buy=0;ppShow('Покупка за кристаллы','Вы действительно хотите купить '+what+(p?' за '+p+' 💎':'')+'?\nЕсли нажали случайно, выберите «Отмена» — тогда ничего не спишется.',[[p?'Да, купить за '+p+' 💎':'Да, купить',()=>{if(buy++)return;fn()}],['Отмена']])}
 function doRepair(t){const c=repCost(t);if(sv.co<c)return 0;sv.co-=c;delete sv.brk[t.id];svs();TKc=eff(TK());cloudFlush();$('#co').textContent=sv.co;endTtl='';ovStat();return 1} // единственное место, где списываются монеты за ремонт — и для модалки, и для гаража
 function repPP(msg){const t=TK(),c=repCost(t),br=!!sv.brk[sv.tank];
  if(!br){const T=rtot(rack()),cap=capOf(t);ppShow('Танк готов к бою','Танк «'+t.n+'» отремонтирован. Волна '+selW+' — выбранная вами. Боекомплект: '+T+' из '+cap+(T>=needAm(t)?' — в бой можно':' — для боя нужно минимум '+needAm(t))+'.',[['Играть · волна '+selW,()=>tryGo()],['Отмена']]);return}
@@ -992,7 +994,7 @@ u.querySelectorAll("[data-a='gedit']").forEach(b=>b.onclick=()=>{gedit=gedit?0:1
  u.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const[m,l]=b.dataset.v.split(':');install(TK(gtk),m,+l);gmsg='';sync();garage()});
  u.querySelectorAll('[data-su]').forEach(b=>b.onclick=()=>{gmsg=skUp(TK(gtk),b.dataset.su);sync();garage()});
  u.querySelectorAll('[data-ss]').forEach(b=>b.onclick=()=>{skSel(TK(gtk),b.dataset.ss);gmsg='';sync();garage()});
- u.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const tt=TK(gtk),k=b.dataset.i;if(own(tt.id)&&skX(tt.id,k)&&!skOwn(tt.id,k)&&!skOff(tt,k)&&skG(tt,k)){gmsg='Покупка…';garage();skinGem(tt,k).then(m=>{gmsg=m;sync();pload();garage()});return}gmsg=skinClick(tt,k);sync();pload();garage()});
+ u.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const tt=TK(gtk),k=b.dataset.i;if(own(tt.id)&&skX(tt.id,k)&&!skOwn(tt.id,k)&&!skOff(tt,k)&&skG(tt,k)){const price=skP(tt.id,k),nm=String((skX(tt.id,k)||{}).n||'').replace(/</g,'&lt;');gemAsk('скин «'+nm+'»',price,()=>{gmsg='Покупка…';garage();skinGem(tt,k).then(m=>{gmsg=m;sync();pload();garage()})});return}gmsg=skinClick(tt,k);sync();pload();garage()});
  u.querySelectorAll('[data-sn]').forEach(b=>b.onclick=()=>skEdit(TK(gtk),null));u.querySelectorAll('[data-sx]').forEach(b=>b.onclick=()=>skEdit(TK(gtk),b.dataset.sx));
  u.querySelector('.cl').onclick=()=>u.classList.add('h')}
 document.querySelectorAll('#sh button').forEach(b=>b.onpointerdown=e=>{e.stopPropagation();if(!started||over||pause||paused)return;selShell(b.dataset.k)});
@@ -1088,7 +1090,8 @@ function wbFail(e,ev){const c=e&&e.error;
  if(c=='no_attempts'){const m=e.me||{};ppShow('Попытки закончились','На сегодня попыток не осталось.'+(m.price!=null?' Можно сбросить за '+m.price+' 🪙.':' Сбросов на сегодня тоже нет, приходите завтра.'),m.price!=null?[['Сбросить · '+m.price+' 🪙',()=>wbReset(ev)],['Отмена']]:[['Понятно']]);evLoad();return}
  const T={day_cap:'Дневной лимит урона на этого босса исчерпан. Приходите завтра.',boss_dead:'Босс уже побеждён.',not_active:'Событие сейчас не идёт.',bad_tank:'Этот танк не подходит для босса.',tank_not_owned:'Танк ещё не сохранён в облаке. Подождите синхронизации и попробуйте снова.',busy:'Этот танк сейчас в бою на другом устройстве. Второй бой начнётся после его окончания; если вкладка с боем закрыта, танк освободится примерно через минуту.',unauthorized:'Войдите в аккаунт.'};
  ppShow('Не удалось начать',T[c]||'Нет связи с сервером, попробуйте ещё раз.',[['Понятно']]);evLoad()}
-async function wbBuy(ev){try{await syncNow();const j=await api('/api/boss/buy',{id:ev.id});invSet(j);await evLoad();ppShow('Попытка куплена','Списано '+j.paid+' 💎. Осталось попыток: '+j.me.left+'.',[['В бой',()=>wbGo(ev)],['Позже']])}
+function wbBuy(ev){gemAsk('попытку босса',ev&&ev.me?ev.me.gprice:null,()=>wbPay(ev))}
+async function wbPay(ev){try{await syncNow();const j=await api('/api/boss/buy',{id:ev.id});invSet(j);await evLoad();ppShow('Попытка куплена','Списано '+j.paid+' 💎. Осталось попыток: '+j.me.left+'.',[['В бой',()=>wbGo(ev)],['Позже']])}
  catch(e){await invLoad();ppShow('Не получилось',({no_gems:'Не хватает кристаллов.',no_more:'Докупить больше нельзя: на сегодня лимит.',busy:'Повторите через секунду.',not_active:'Босс сейчас не активен.',unauthorized:'Войдите в аккаунт.'})[e&&e.error]||'Нет связи с сервером.',[['Ок']])}}
 async function wbReset(ev){try{await syncNow();const j=await api('/api/boss/reset',{id:ev.id});coFrom(j);await evLoad();ppShow('Попытки восстановлены','Списано '+j.paid+' 🪙. Осталось попыток: '+j.me.left+'.',[['В бой',()=>wbGo(ev)],['Позже']])}
  catch(e){const c=e&&e.error;ppShow('Сброс не выполнен',c=='no_gold'?'Не хватает монет: нужно '+e.need+' 🪙, у вас '+e.bal+' 🪙.':c=='no_resets'?'Сбросы на сегодня закончились.':c=='nothing_to_reset'?'Попытки ещё не тратились.':'Нет связи с сервером.',[['Понятно']])}}
@@ -1248,7 +1251,15 @@ function shopOpen(){if(!tok)return needLogin('🛒 Магазин');
   const row=(it,p,nm,ds)=>'<div class="dt"><div class="dh"><span class="di" style="--rc:'+RC[it]+'">'+icon(it)+'</span><div><b>'+nm+'</b><span>'+ds+'</span></div></div><div class="oa sa">'+btn(it,p,1)+btn(it,p,5)+btn(it,p,10)+'</div></div>';
   const w=invWin('<h2>🛒 Магазин</h2><p>У вас <b>'+g+'</b> 💎 <button class="mini" id="shp">Пополнить</button></p>'+row('chest',P,'Сундук','Золото 10–200, редко щит, залп, двойная стрельба или ремкомплект. Открывается ключом.')+row('key',K,'Ключ','Открывает один сундук.'));
   $('#shp').onclick=payOpen;
-  w.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const n=+b.dataset.b,it=b.dataset.it,p=it=='key'?K:P;w.querySelectorAll('[data-b]').forEach(x=>x.disabled=true);api('/api/inv/buy',{item:it,n}).then(j=>{invSet(j);shopOpen();ppShow('Куплено',(it=='key'?'🔑 Ключей: ':'📦 Сундуков: ')+n+' за '+p*n+' 💎\n'+(it=='key'?'Ключи нужны для открытия сундуков в инвентаре.':'Открывайте их в инвентаре (нужны ключи).'),[['Ок']])}).catch(e=>{shopOpen();ppShow('Не получилось',evErr[e&&e.error]||'Нет связи с сервером.',[['Ок']])})})})}
+  w.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const n=+b.dataset.b,it=b.dataset.it,p=it=='key'?K:P,cost=p*n;
+  if(g<cost)return;
+  gemAsk('«'+(it=='key'?'Ключ':'Сундук')+'»',cost,()=>{
+   w.querySelectorAll('[data-b]').forEach(x=>x.disabled=true);
+   api('/api/inv/buy',{item:it,n}).then(j=>{invSet(j);shopOpen();ppShow('Куплено',(it=='key'?'🔑 Ключей: ':'📦 Сундуков: ')+n+' за '+cost+' 💎\n'+(it=='key'?'Ключи нужны для открытия сундуков в инвентаре.':'Открывайте их в инвентаре (нужны ключи).'),[['Ок']])}).catch(e=>{shopOpen();ppShow('Не получилось',evErr[e&&e.error]||'Нет связи с сервером.',[['Ок']])})
+  })
+ })
+})
+}
 function dailyGo(){if(!tok)return needLogin('🎁 Бесплатный сундук');const b=$('#frb');if(b)b.disabled=true;
  api('/api/inv/daily',{}).then(j=>{invSet(j);if(j.coins!==undefined)coFrom({bal:j.coins});const w=$('#evw');w.innerHTML='';w.classList.add('on');chestAnim([j.loot],()=>w.classList.remove('on'))}).catch(e=>{invLoad();ppShow('Не получилось',evErr[e&&e.error]||'Нет связи с сервером.',[['Ок']])})}
 $('#gemb').onclick=payOpen;$('#frb').onclick=dailyGo;$('#mkt').onclick=shopOpen;
