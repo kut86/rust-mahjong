@@ -115,10 +115,6 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 
 <script src="frames.js"></script>
 <script>
-/* Масштаб игры фиксирован: Ctrl/⌘+колесо, щипок (Safari gesture) и двухпальцевый щипок на Android не меняют зум страницы */
-(function(){const off=e=>e.preventDefault();addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)off(e)},{passive:false});['gesturestart','gesturechange','gestureend'].forEach(t=>addEventListener(t,off,{passive:false}));const pch=e=>{if(e.touches&&e.touches.length>1)off(e)};addEventListener('touchstart',pch,{passive:false});addEventListener('touchmove',pch,{passive:false});addEventListener('touchend',e=>{if(e.touches&&e.touches.length)off(e)},{passive:false})})();
-</script>
-<script>
 // ====== НАСТРОЙКИ ======
 // Адрес вашего сервера (Cloudflare Worker), см. README.md
 var API=location.hostname.indexOf('pinachet164')>=0?'https://rust-mahjong-api.pinachet164.workers.dev':'https://rust-mahjong-api.rust-pve.workers.dev';
