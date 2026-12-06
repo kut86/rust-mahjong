@@ -793,7 +793,7 @@ function buildMap(l){ob=[];paintGround();bl=[];mn=[];wk=[];const B=(a,b,w,h,s)=>
  else for(let i=0;i<N(14*OK);i++){const s=i<N(4*OK),ww=s?S*2:w,h=s?S*1.2:w;B(R(S,GW-S-ww),R(S,GH-S-h),ww,h,s)}
  fixCrates(); ob=ob.filter(o=>Math.hypot(o.x+o.w/2-p.x,o.y+o.h/2-p.y)>S*3+Math.max(o.w,o.h)/2)}
 $('#shop').onclick=()=>{gdr=null;gcl=TK().c;gtk=null;gmsg='';gsk=0;gshop=0;garage()}
-selW=MW()+1;wselR();addEventListener('pagehide',()=>{svs();cloudFlush(true)});addEventListener('visibilitychange',()=>{if(document.hidden){svs();cloudFlush(true)}});;$('#co').textContent=sv.co;
+selW=MW()+1;wselR();addEventListener('pagehide',()=>{svs();cloudFlush(true)});addEventListener('visibilitychange',()=>{if(document.hidden){svs();cloudFlush(true)}});addEventListener('online',()=>{if(!tok)return;if(!cloudOn){if(!cloudBusy)cloudLoad();return}if(!cloudHas()){cloudUI('☁ синхронизировано');return}if(started&&!over){cloudUI('☁ синхронизируем после боя');return}cloudUI('☁ синхронизируем…');cloudFlush()});addEventListener('offline',()=>{if(tok)cloudUI('☁ нет связи')});$('#co').textContent=sv.co;
 // Портал Командира: молния бьёт в точку недалеко от босса, раскрывается портал, из него выходит танк (pd — задержка, с; pr — расстояние от босса, клеток)
 function portalOpen(b){const rr=(TY.B.pr==null?4:TY.B.pr)*S,d=Math.max(.2,TY.B.pd==null?1.1:TY.B.pd),mr=TY.s.r*S;let x=b.x,y=b.y;
  for(let i=0;i<8;i++){const a=R(2*PI),dd=rr*R(.7,1.15),cx=C(b.x+Math.cos(a)*dd,mr,GW-mr),cy=C(b.y+Math.sin(a)*dd,mr,GH-mr);x=cx;y=cy;if(Math.hypot(cx-p.x,cy-p.y)>S*2.5&&!pz.some(q=>Math.hypot(cx-q.x,cy-q.y)<S*1.8)&&!ob.some(o=>cx>o.x-mr&&cx<o.x+o.w+mr&&cy>o.y-mr&&cy<o.y+o.h+mr))break}
