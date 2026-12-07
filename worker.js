@@ -1130,7 +1130,7 @@ const EV_IMG = /^img\/events\/[A-Za-z0-9_\-/.]{1,80}\.(png|webp|gif|jpe?g|svg)$/
 const evImg = (v) => { const s = String(v || '').trim(); return (EV_IMG.test(s) && s.indexOf('..') < 0) || /^https:\/\/[^\s"'()<>\\]{4,290}$/.test(s) ? s : ''; };
 // кадр картинки плашки: точка (0–1), которая попадает в проценты background-position
 const evCrop = (v, d) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000 : d; };
-// Стиль текста события (tk_event.stl): {'t':{…},'b':{…}} — название и текст отдельно. Из базы в игру попадают только
+// Стиль текста события (tk_event.stl): {'t':{…},'b':{…},'p':{x,y}} — название и текст отдельно, 'p' — место блока текста на плашке (%, от левого верхнего угла). Из базы в игру попадают только
 // известные ключи, числа в границах и цвет #rrggbb: ни CSS, ни HTML из базы не берётся, текст по-прежнему выводится через esc().
 const EV_STF = ['sys', 'geo', 'mono', 'nar'], EV_STA = ['left', 'center', 'right'], EV_STN = { s: [0.6, 2.5], w: [400, 900], i: [0, 1], u: [0, 1], ls: [-0.05, 0.2], sh: [0, 1] }; // шрифты, выравнивание, границы чисел (размер, жирность, флаги, трекинг в em)
 function evStlClean(v) { // объект или строка JSON → JSON только с разрешёнными полями; пусто → null (оформление события как раньше)
@@ -1150,9 +1150,12 @@ function evStlClean(v) { // объект или строка JSON → JSON то�
     }
     return Object.keys(r).length ? r : null;
   };
+  const pnum = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.max(0, Math.min(100, n))) : null; }; // место текста на плашке: целые проценты, x и y только вместе
+  const px = x.p && typeof x.p === 'object' && !Array.isArray(x.p) ? pnum(x.p.x) : null, py = px === null ? null : pnum(x.p.y);
   const o = {}, t = one(x.t), b = one(x.b);
   if (t) o.t = t;
   if (b) o.b = b;
+  if (px !== null && py !== null) o.p = { x: px, y: py };
   return Object.keys(o).length ? JSON.stringify(o) : null;
 }
 const evStlOut = (v) => { const s = evStlClean(v); if (!s) return null; try { return JSON.parse(s); } catch (e) { return null; } };
