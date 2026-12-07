@@ -652,7 +652,9 @@ function ovStat(){if(typeof dqLoad=='function'&&Date.now()-dqT>20000)dqLoad();co
  e.textContent='Танк «'+t.n+'» '+(br?'разбит — нужен ремонт':'к бою готов');e.style.color=br?'#ff8a7a':'#8fd48a';$('#t1').textContent=endTtl||(br?'Танк уничтожен':'К бою готов')}
 function ppShow(h,t,btns){$('#pph').textContent=h;$('#ppt').textContent=t;const b=$('#ppb');b.innerHTML='';for(const[l,fn,c]of btns){const x=document.createElement('button');x.textContent=l;if(c)x.style.cssText=c;x.onclick=()=>{$('#pp').classList.remove('s');if(fn)fn()};b.appendChild(x)}$('#pp').classList.add('s')}
 // Покупка за 💎 — только после вопроса про намерение: клик по кнопке открывает окно, запрос уходит из «Да» и только один раз.
-function gemAsk(what,p,fn){let buy=0;ppShow('Покупка за кристаллы','Вы действительно хотите купить '+what+(p?' за '+p+' 💎':'')+'?\nЕсли нажали случайно, выберите «Отмена» — тогда ничего не спишется.',[[p?'Да, купить за '+p+' 💎':'Да, купить',()=>{if(buy++)return;fn()}],['Отмена']])}
+function payAsk(title,cur,what,p,fn){let buy=0,pr=p?' за '+p+' '+cur:'';ppShow(title,'Вы действительно хотите купить '+what+pr+'?\nЕсли нажали случайно, выберите «Отмена» — тогда ничего не спишется.',[['Да, купить'+pr,()=>{if(buy++)return;fn()}],['Отмена']])}
+function gemAsk(what,p,fn){payAsk('Покупка за кристаллы','💎',what,p,fn)}
+function coAsk(what,p,fn){payAsk('Покупка за монеты','🪙',what,p,fn)}
 function doRepair(t){const c=repCost(t);if(sv.co<c)return 0;sv.co-=c;delete sv.brk[t.id];svs();TKc=eff(TK());cloudFlush();$('#co').textContent=sv.co;endTtl='';ovStat();return 1} // единственное место, где списываются монеты за ремонт — и для модалки, и для гаража
 function repPP(msg){const t=TK(),c=repCost(t),br=!!sv.brk[sv.tank];
  if(!br){const T=rtot(rack()),cap=capOf(t);ppShow('Танк готов к бою','Танк «'+t.n+'» отремонтирован. Волна '+selW+' — выбранная вами. Боекомплект: '+T+' из '+cap+(T>=needAm(t)?' — в бой можно':' — для боя нужно минимум '+needAm(t))+'.',[['Играть · волна '+selW,()=>tryGo()],['Отмена']]);return}
@@ -1064,7 +1066,7 @@ function evOpen(id){const e=EVS.find(v=>v.id==id);if(!e)return;const w=$('#evw')
   if(st=='on'&&ok&&e.me&&e.me.dayLeft>0&&e.me.left<=0&&e.me.gprice!=null)btn+='<button id="evgb">💎 Докупить попытку · '+e.me.gprice+' 💎</button>';}
  w.innerHTML='<div class="bx">'+h+'<div class="bt">'+btn+'<button class="x" id="evx">Закрыть</button></div></div>';evSty($('#evh'),e.stl&&e.stl.t);evSty($('#evp'),e.stl&&e.stl.b,'b');w.classList.add('on');
  $('#evx').onclick=()=>w.classList.remove('on');w.onclick=ev=>{if(ev.target===w)w.classList.remove('on')};
- const g=$('#evgo');if(g)g.onclick=()=>{w.classList.remove('on');wbGo(e)};const rb=$('#evrs');if(rb)rb.onclick=()=>{w.classList.remove('on');wbReset(e)};const gb=$('#evgb');if(gb)gb.onclick=()=>{w.classList.remove('on');wbBuy(e)}}
+ const g=$('#evgo');if(g)g.onclick=()=>{w.classList.remove('on');wbGo(e)};const rb=$('#evrs');if(rb)rb.onclick=()=>{w.classList.remove('on');coAsk('сброс попыток',e.me&&e.me.price,()=>wbReset(e))};const gb=$('#evgb');if(gb)gb.onclick=()=>{w.classList.remove('on');wbBuy(e)}}
 
 /* ===== Бой с мировым боссом ===== */
 let wb=null,wbPend=null,wbBoss=null;
@@ -1087,7 +1089,7 @@ async function wbBegin(){const ev=wbPend;try{await syncNow();const j=await api('
   liveMine=1;wb={used:{},ev,run:j.run,t:0,dur:Math.min(WB_DUR,j.maxSec||120),last:0,iv:WB_CD,n:0,warn:null,fx:null,hp0:j.hpNow,done:0,rg:0,kit:25,me:j.me};startBattle()}
  catch(e){wbPend=null;wbFail(e,ev)}}
 function wbFail(e,ev){const c=e&&e.error;
- if(c=='no_attempts'){const m=e.me||{};ppShow('Попытки закончились','На сегодня попыток не осталось.'+(m.price!=null?' Можно сбросить за '+m.price+' 🪙.':' Сбросов на сегодня тоже нет, приходите завтра.'),m.price!=null?[['Сбросить · '+m.price+' 🪙',()=>wbReset(ev)],['Отмена']]:[['Понятно']]);evLoad();return}
+ if(c=='no_attempts'){const m=e.me||{};ppShow('Попытки закончились','На сегодня попыток не осталось.'+(m.price!=null?' Можно сбросить за '+m.price+' 🪙.':' Сбросов на сегодня тоже нет, приходите завтра.'),m.price!=null?[['Сбросить · '+m.price+' 🪙',()=>coAsk('сброс попыток',m.price,()=>wbReset(ev))],['Отмена']]:[['Понятно']]);evLoad();return}
  const T={day_cap:'Дневной лимит урона на этого босса исчерпан. Приходите завтра.',boss_dead:'Босс уже побеждён.',not_active:'Событие сейчас не идёт.',bad_tank:'Этот танк не подходит для босса.',tank_not_owned:'Танк ещё не сохранён в облаке. Подождите синхронизации и попробуйте снова.',busy:'Этот танк сейчас в бою на другом устройстве. Второй бой начнётся после его окончания; если вкладка с боем закрыта, танк освободится примерно через минуту.',unauthorized:'Войдите в аккаунт.'};
  ppShow('Не удалось начать',T[c]||'Нет связи с сервером, попробуйте ещё раз.',[['Понятно']]);evLoad()}
 function wbBuy(ev,pr){gemAsk('попытку босса',pr!=null?pr:(ev&&ev.me?ev.me.gprice:null),()=>wbPay(ev))} // pr — цена из свежего ответа: в объекте события она могла устареть
@@ -1141,7 +1143,7 @@ function wbSubmit(){const w=wb;if(!w)return;api('/api/boss/finish',{run:w.run,dm
 function wbResult(w,j){const ev=w.ev,me=j.me||{left:0,price:null},t=w.why=='time'?'Время вышло':w.why=='dead'?'Танк уничтожен':'Выход из боя';
  if(w.why=='lost')return ppShow('Бой прерван','Танк заняло другое устройство, пока вкладка спала: бой прерван, урон не засчитан, награда не начислена.\nПопытка списана. У босса осталось: '+Math.round(j.hpNow).toLocaleString('ru-RU')+' HP',[['В меню',wbMenu]]);
  const lines=['Нанесено урона: '+w.dmg.toLocaleString('ru-RU')+(j.capped?' (засчитано '+j.applied.toLocaleString('ru-RU')+')':''),'Награда: +'+j.reward.toLocaleString('ru-RU')+' 🪙 (1 за '+(j.rate||300)+' урона)'+(j.dayLimited?'\nДостигнут дневной лимит урона':''),'У босса осталось: '+Math.round(j.hpNow).toLocaleString('ru-RU')+' HP'+(j.dead?'\n☠ Босс побеждён!':''),'Попыток сегодня: '+me.left+' из '+ev.att];if(j.drops&&(j.drops.key||j.drops.gem))lines.splice(2,0,'Выпало: '+(j.drops.key?'🔑 ×'+j.drops.key+' ':'')+(j.drops.gem?'💎 ×'+j.drops.gem:''));
- const btns=[];if(me.left>0&&!j.dead)btns.push(['⚔ Ещё раз',()=>{wbMenu();wbGo(ev)}]);else if(me.price!=null&&!j.dead)btns.push(['🔄 Сбросить · '+me.price+' 🪙',()=>{wbMenu();wbReset(ev)}]);if(me.left<=0&&me.gprice!=null&&!j.dead)btns.push(['💎 Докупить попытку · '+me.gprice+' 💎',()=>{wbMenu();wbBuy(ev,me.gprice)}]);btns.push(['В меню',wbMenu]);ppShow(t,lines.join('\n'),btns)}
+ const btns=[];if(me.left>0&&!j.dead)btns.push(['⚔ Ещё раз',()=>{wbMenu();wbGo(ev)}]);else if(me.price!=null&&!j.dead)btns.push(['🔄 Сбросить · '+me.price+' 🪙',()=>{wbMenu();coAsk('сброс попыток',me.price,()=>wbReset(ev))}]);if(me.left<=0&&me.gprice!=null&&!j.dead)btns.push(['💎 Докупить попытку · '+me.gprice+' 💎',()=>{wbMenu();wbBuy(ev,me.gprice)}]);btns.push(['В меню',wbMenu]);ppShow(t,lines.join('\n'),btns)}
 function wbMenu(){wbBtns();invLoad();wb=null;wbBoss=null;wbPend=null;$('#wbh').classList.remove('on');endScr('🪖 Танчики');evLoad()}
 function wbDz(){const q=$('#dz p');if(!q)return;if(!wbDz.o)wbDz.o=q.textContent;q.textContent=wb?'Выйти из боя? Нанесённый урон будет засчитан, а попытка сгорит.':wbDz.o;$('#dsr').textContent=wb?'Выйти из боя':'Дезертировать'}
 addEventListener('pagehide',()=>{if(wb&&!wb.done&&wbBoss){const d=Math.max(0,Math.round(wbBoss.hp0-wbBoss.hp));if(d>0)api('/api/boss/finish',{run:wb.run,dmg:d},{ka:1}).catch(()=>{})}});
@@ -1252,7 +1254,6 @@ function shopOpen(){if(!tok)return needLogin('🛒 Магазин');
   const w=invWin('<h2>🛒 Магазин</h2><p>У вас <b>'+g+'</b> 💎 <button class="mini" id="shp">Пополнить</button></p>'+row('chest',P,'Сундук','Золото 10–200, редко щит, залп, двойная стрельба или ремкомплект. Открывается ключом.')+row('key',K,'Ключ','Открывает один сундук.'));
   $('#shp').onclick=payOpen;
   w.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const n=+b.dataset.b,it=b.dataset.it,p=it=='key'?K:P,cost=p*n;
-  if(g<cost)return;
   gemAsk('«'+(it=='key'?'Ключ':'Сундук')+'»',cost,()=>{
    w.querySelectorAll('[data-b]').forEach(x=>x.disabled=true);
    api('/api/inv/buy',{item:it,n}).then(j=>{invSet(j);shopOpen();ppShow('Куплено',(it=='key'?'🔑 Ключей: ':'📦 Сундуков: ')+n+' за '+cost+' 💎\n'+(it=='key'?'Ключи нужны для открытия сундуков в инвентаре.':'Открывайте их в инвентаре (нужны ключи).'),[['Ок']])}).catch(e=>{shopOpen();ppShow('Не получилось',evErr[e&&e.error]||'Нет связи с сервером.',[['Ок']])})
