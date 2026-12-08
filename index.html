@@ -45,7 +45,9 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .box h2{margin:0 0 8px;font:700 1.5rem Impact,"Arial Narrow",sans-serif;letter-spacing:.03em}
 .box p{margin:0 0 12px;color:var(--muted);line-height:1.4}
 .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-.lbwrap{max-height:50vh;overflow:auto;margin-bottom:12px}
+.lbwrap{max-height:50vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;margin-bottom:12px;scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable}
+/* Пока список крутят — ползунок бледный, в покое его нет; прокрутка не переходит в само окно */
+.lbwrap.scr{scrollbar-color:rgba(233,228,216,.3) transparent}
 .lb{width:100%;border-collapse:collapse;text-align:left}
 .lb td,.lb th{padding:7px 6px;border-bottom:1px solid var(--line);font-size:.95rem}
 .lb th{color:var(--muted);font-weight:400}
@@ -465,6 +467,8 @@ function loadLb(id){
 }
 $('lb').onclick=function(){$('lbov').classList.add('show');showPick()};
 $('lbclose').onclick=function(){$('lbov').classList.remove('show')};
+// Ползунок списка рейтинга показываем только пока его прокручивают (класс scr)
+document.addEventListener('scroll',function(e){var w=e.target;if(!w||!w.classList||!w.classList.contains('lbwrap'))return;w.classList.add('scr');clearTimeout(w.__st);w.__st=setTimeout(function(){w.classList.remove('scr')},600)},true);
 
 var _h=location.hash,_lk=/[#&]linked=(steam|discord)/.test(_h),_lkw=(_h.match(/[#&]linked=([a-z]+)/)||[])[1],_er=(_h.match(/[#&]error=([a-z_]+)/)||[])[1];
 loadSession();renderAuth();
