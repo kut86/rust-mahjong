@@ -359,24 +359,23 @@ function renderAuth(){
 
 // ====== Рейтинг: все таблицы в одном окне ======
 function fmtMs(ms){var s=Math.round(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return (h?h+':'+('0'+m).slice(-2):m)+':'+('0'+r).slice(-2)}
-var MODES=[
-  {id:'mj', g:'mj',tab:'Прохождения',url:'/api/leaderboard',   h:'Прошёл', d:'Сколько раз игрок прошёл маджонг целиком',               v:function(p){return p.c},cards:true,vl:'Прохождений: '},
-  {id:'mjs',g:'mj',tab:'Скорость',   url:'/api/speed',         h:'Время',  d:'Лучшее время прохождения всех уровней маджонга подряд',  v:function(p){return fmtMs(p.ms)},cards:true,vl:'Лучшее время: '},
-  {id:'tkw',g:'tk',tab:'Волны',      url:'/api/tanks?by=wave', h:'',d:'Обновляется раз в 5 минут',cards:true},
-  {id:'tkb',g:'tk',tab:'Боссы',      url:'/api/tanks?by=boss', h:'Боссов', d:'Обновляется раз в 5 минут',        v:function(p){return p.b}}
+// Одна вкладка рейтинга: карточки как в «Волнах», четыре кнопки меняют только порядок.
+// Все числа приходят одним ответом /api/board, поэтому переключение не делает новый запрос.
+var SORTS=[
+  {id:'wave',tab:'Волны',      d:'Сколько волн прошёл за один забег. Обновляется сразу после нового рекорда', vl:'Волн: ',          v:function(p){return p.w+(p.tn?' · '+({l:'ЛТ',m:'СТ',h:'ТТ'}[p.tc]||'')+' '+p.tn:'')}},
+  {id:'boss',tab:'Боссы',      d:'Сколько боссов волн убито за всё время. Обновляется сразу после нового рекорда', vl:'Боссов: ', v:function(p){return p.b||0}},
+  {id:'mj',  tab:'Прохождения',d:'Сколько раз игрок прошёл маджонг целиком',                             vl:'Прохождений: ',  v:function(p){return p.c||0}},
+  {id:'mjs', tab:'Скорость',   d:'Лучшее время прохождения всех уровней маджонга подряд',              vl:'Лучшее время: ', v:function(p){return fmtMs(p.ms)}}
 ];
-var lbMode='mj';
-var GAMES=[{id:'mj',name:'Маджонг',icon:'🀄',sub:'Прохождения · скорость'},{id:'tk',name:'Танчики',icon:'🛡️',sub:'Волны · боссы'}];
-function showPick(){$('lbpick').style.display='';$('lbview').style.display='none';$('lbbox').className='box'}
-function showGame(g){
-  $('lbpick').style.display='none';$('lbview').style.display='';
+var SORTF={wave:function(a,b){return (b.w-a.w)||(b.s-a.s)},boss:function(a,b){return (b.b-a.b)||(b.w-a.w)},mj:function(a,b){return (b.c||0)-(a.c||0)},mjs:function(a,b){return (a.ms||0)-(b.ms||0)}};
+var lbMode='wave',lbAll=null;
+function showBoard(){
+  $('lbov').classList.add('show');
+  $('lbpick').style.display='none';$('lbview').style.display='';$('lbback').style.display='none';
   var t=$('tabs');t.innerHTML='';
-  MODES.filter(function(M){return M.g===g}).forEach(function(M){
-    var b=document.createElement('button');b.textContent=M.tab;b.setAttribute('data-id',M.id);b.onclick=function(){loadLb(M.id)};t.appendChild(b)});
-  loadLb(MODES.filter(function(M){return M.g===g})[0].id);
+  SORTS.forEach(function(M){var b=document.createElement('button');b.textContent=M.tab;b.setAttribute('data-id',M.id);b.onclick=function(){loadLb(M.id)};t.appendChild(b)});
+  loadLb(lbMode);
 }
-GAMES.forEach(function(G){var b=document.createElement('button');b.innerHTML='<span class="gi">'+G.icon+'</span><span>'+G.name+'</span><small>'+G.sub+'</small>';b.onclick=function(){showGame(G.id)};$('lbpick').appendChild(b)});
-$('lbpick').className='gpick';$('lbback').onclick=showPick;
 
 // ====== Карточка игрока ======
 function openPlayer(p){
@@ -400,7 +399,7 @@ function openPlayer(p){
     if(j.boss&&j.boss.e){add('Боёв с мировым боссом',j.boss.e);add('Урон по боссам',j.boss.d)}
     if(j.mj)add('Маджонг: пройдено уровней',j.mj.c);
     if(j.sp)add('Маджонг: лучшее время',fmtMs(j.sp.ms));
-    if(j.cos)add('Украшений',j.cos);
+    if(j.cos)add('Украшений и ролей',j.cos);
     $('plst').innerHTML=L.join('')||'<p class="cmt">Пока нет результатов.</p>';
     var rb=$('plrl');rb.innerHTML='';rb.style.display='none';
     if(j.roles&&j.roles.length){
@@ -443,29 +442,26 @@ function cardRows(p,i,body,M){
   r.appendChild(td);r.style.cursor='pointer';r.onclick=function(){openPlayer(p)};
   if(window.PFX&&p.f&&p.f[2])PFX.row(r,p.f,1);
 }
+function drawBoard(){
+  var M=SORTS.filter(function(x){return x.id===lbMode})[0]||SORTS[0],body=$('lbb'),msg=$('lbmsg');
+  body.innerHTML='';Array.prototype.slice.call(body.parentNode.querySelectorAll('tbody.lbcard')).forEach(function(t){t.remove()});
+  $('lbdesc').textContent=M.d;$('lbhead').style.display='none';$('lbbox').className='box wide';
+  Array.prototype.forEach.call($('tabs').children,function(b){b.className=b.getAttribute('data-id')===lbMode?'':'alt'});
+  var list=(lbAll||[]).filter(function(p){return M.id==='wave'?p.w>0:M.id==='boss'?p.b>0:M.id==='mj'?(p.c||0)>0:(p.ms||0)>0});
+  list.sort(SORTF[M.id]);list=list.slice(0,50);
+  msg.textContent=list.length?'':'Пока нет результатов.';
+  list.forEach(function(p,i){var tb=document.createElement('tbody');tb.className='lbcard';body.parentNode.appendChild(tb);cardRows(p,i,tb,M)});
+}
 function loadLb(id){
   lbMode=id;
-  var M=MODES.filter(function(x){return x.id===id})[0],body=$('lbb'),msg=$('lbmsg');
-  body.innerHTML='';Array.prototype.slice.call(body.parentNode.querySelectorAll('tbody.lbcard')).forEach(function(t){t.remove()});msg.textContent='Загрузка…';$('lbh').textContent=M.h;$('lbdesc').textContent=M.d;$('lbhead').style.display=M.cards?'none':'';$('lbbox').className=M.g==='tk'?'box wide':'box';
+  var body=$('lbb'),msg=$('lbmsg');
+  body.innerHTML='';Array.prototype.slice.call(body.parentNode.querySelectorAll('tbody.lbcard')).forEach(function(t){t.remove()});
   Array.prototype.forEach.call($('tabs').children,function(b){b.className=b.getAttribute('data-id')===id?'':'alt'});
-  api(M.url).then(function(j){
-    if(lbMode!==id)return;
-    msg.textContent=j.players.length?'':'Пока нет результатов.';
-    j.players.forEach(function(p,i){
-      if(M.cards){var tb=document.createElement('tbody');tb.className='lbcard';body.parentNode.appendChild(tb);cardRows(p,i,tb,M);return}
-      var tr=document.createElement('tr');if(me&&p.id===me.sid)tr.className='me';
-      var c1=document.createElement('td');c1.textContent=i+1;
-      var c2=document.createElement('td');
-      avAppend(c2,p);
-      var a=document.createElement('a');a.textContent=p.n;a.style.cursor='pointer';a.onclick=function(e){e.stopPropagation();openPlayer(p)};c2.appendChild(a);
-      var c3=document.createElement('td');c3.textContent=M.v(p);
-      tr.appendChild(c1);tr.appendChild(c2);tr.appendChild(c3);body.appendChild(tr);if(window.PFX&&p.f&&p.f[2])PFX.row(tr,p.f,1);
-      if(!M.more){tr.style.cursor='pointer';tr.onclick=function(){openPlayer(p)}}
-      if(M.more){tr.style.cursor='pointer';var mr=null;tr.onclick=function(e){if(e.target.tagName==='A')return;if(mr){mr.remove();mr=null;return}mr=document.createElement('tr');var d=document.createElement('td');d.colSpan=3;d.style.cssText='white-space:pre-line;font-size:.85rem;opacity:.85;text-align:left';d.textContent=M.more(p);mr.appendChild(d);tr.after(mr)}}
-    });
-  }).catch(function(){if(lbMode===id)msg.textContent='Не удалось загрузить рейтинг. Проверьте адрес сервера в начале скрипта.'});
+  if(lbAll){drawBoard();return} // все числа уже получены — меняем только порядок
+  msg.textContent='Загрузка…';
+  api('/api/board').then(function(j){if(lbMode===id)lbAll=j.players||[];drawBoard()}).catch(function(){msg.textContent='Не удалось загрузить рейтинг. Проверьте адрес сервера в начале скрипта.'});
 }
-$('lb').onclick=function(){$('lbov').classList.add('show');showPick()};
+$('lb').onclick=function(){lbAll=null;showBoard()};
 $('lbclose').onclick=function(){$('lbov').classList.remove('show')};
 // Ползунок списка рейтинга показываем только пока его прокручивают (класс scr)
 document.addEventListener('scroll',function(e){var w=e.target;if(!w||!w.classList||!w.classList.contains('lbwrap'))return;w.classList.add('scr');clearTimeout(w.__st);w.__st=setTimeout(function(){w.classList.remove('scr')},600)},true);
@@ -473,11 +469,39 @@ document.addEventListener('scroll',function(e){var w=e.target;if(!w||!w.classLis
 var _h=location.hash,_lk=/[#&]linked=(steam|discord)/.test(_h),_lkw=(_h.match(/[#&]linked=([a-z]+)/)||[])[1],_er=(_h.match(/[#&]error=([a-z_]+)/)||[])[1];
 loadSession();renderAuth();
 $('pfcl').onclick=function(){$('pfov').classList.remove('show')};$('lgcl').onclick=function(){$('lgov').classList.remove('show')};
-if(tok)api('/api/me').then(rememberMethods).catch(function(){});$('pfsp').onclick=function(){SUP.open(api,logout)};try{UPD.init();UPD.mount($('pfup'))}catch(e){}$('pflo').onclick=function(){
-  if(!confirm('Выйти из аккаунта?\nПрогресс сохранён в облаке, а на этом устройстве будет очищен. При следующем входе он вернётся.'))return;
-  try{['tk','tk-q','tk-bak','tk-own'].forEach(function(k){localStorage.removeItem(k)})}catch(e){}
-  logout();
-};
+if(tok)api('/api/me').then(rememberMethods).catch(function(){});$('pfsp').onclick=function(){SUP.open(api,logout)};try{UPD.init();UPD.mount($('pfup'))}catch(e){}
+// Перед выходом отправляем несохранённое в облако: иначе монеты и прогресс, не успевшие на сервер, пропадут вместе с данными телефона.
+// Части строятся из 'tk', номера версий берём из 'tk-cloud', эпоха из 'tk-ep' — без эпохи не отправляем: сервер мог сбросить прогресс.
+function tkFlushBeforeLogout(){
+  var sv=null,q=null,meta=null,ep=null;
+  try{var raw=localStorage.getItem('tk');if(raw)sv=JSON.parse(raw);q=JSON.parse(localStorage.getItem('tk-q')||'{}');meta=JSON.parse(localStorage.getItem('tk-cloud')||'{}');ep=localStorage.getItem('tk-ep')}catch(e){}
+  if(!tok||ep===null)return Promise.resolve(false);
+  var P={tanks:['tk','tank','lt'],xp:['xp','fx'],mods:['mod','eq'],skills:['sk','sks'],ammo:['am','brk','lg','st'],waves:['mw','kl']},parts=[];
+  if(sv&&sv.v>=2&&meta&&meta.prt&&meta.sent)for(var k in P){
+    var o={};for(var i=0;i<P[k].length;i++)if(sv[P[k][i]]!==undefined)o[P[k][i]]=sv[P[k][i]];
+    if(JSON.stringify(o)!==meta.sent[k])parts.push({k:k,base:meta.prt[k]||0,v:o});
+  }
+  var ops=[],pend=Math.round(+q.pend||0);
+  if(q.inflight&&q.inflight.op)ops.push(q.inflight);
+  if(pend)ops.push({op:'lo-'+(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36)),d:pend});
+  if(!parts.length&&!ops.length)return Promise.resolve(true); // всё уже на сервере
+  return fetch(API+'/api/tkp',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({ops:ops,parts:parts,ep:+ep||0,end:1})})
+    .then(function(r){return r.ok?r.json():{stale:1}}).then(function(j){return !(j&&j.stale)}).catch(function(){return false});
+}
+function pfLogout(){
+  if(!confirm('Выйти из аккаунта?\nПрогресс сохранён в облаке, а на этом устройстве будет очищен. При следующем входе он вернётся.'))return Promise.resolve(false);
+  return tkFlushBeforeLogout().then(function(saved){
+    try{
+      // 'tk' и 'tk-own' удаляем только когда несохранённое ушло в облако: иначе сохранение остаётся на устройстве, а tk-own не даст смешать его с чужим аккаунтом
+      var keys=['tk-q','tk-bak','tk-cloud'];if(saved)keys.push('tk','tk-own');
+      keys.forEach(function(k){localStorage.removeItem(k)});
+    }catch(e){}
+    logout();
+    if(!saved)alert('Не удалось сохранить прогресс в облако. Он остался на этом устройстве и вернётся при следующем входе.');
+    return saved;
+  });
+}
+$('pflo').onclick=pfLogout;
 if(_lk&&me)openProfile((_lkw==='discord'?'Discord':'Steam')+' привязан ✓'+(/[#&]role=1/.test(_h)?' Роль «бета тестер» выдана!':''));
 else if(_er==='link_conflict'&&me)openProfile('У этого Steam уже есть свой аккаунт с прогрессом, привязать его нельзя. Войдите через Steam отдельно.');
 else if(_er==='link_other'&&me)openProfile('К аккаунту уже привязан другой Steam.');
