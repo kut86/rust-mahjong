@@ -1433,7 +1433,6 @@ const CFG_DEF = {
   BOSS_GEM_PRICES: { l: 'Докупка попыток босса, 💎 (по порядку)', k: 'list', max: 10, d: '15,25,40,60,90' },
   BOSS_RATE: { l: 'Урон босса за 1 🪙', k: 'int', min: 1, max: 1000000, d: '300' },
   BOSS_DAY_CAP: { l: 'Дневной лимит урона (доля здоровья босса, 1000 = без лимита)', k: 'float', min: 0.001, max: 1000, d: '0.15' },
-  BOSS_CAP_K: { l: 'Запас проверки урона за бой (множитель)', k: 'float', min: 0.1, max: 100, d: '1.2' },
   BOSS_MAX_SEC: { l: 'Длительность боя с боссом, с', k: 'int', min: 10, max: 600, d: '120' },
   DQ_KEY_CHANCE: { l: 'Шанс ключа за 3 задания (0–1)', k: 'float', min: 0, max: 1, d: '0.5' },
   YM_GEMS_PER_RUB: { l: 'Кристаллов за 1 ₽', k: 'float', min: 0.01, max: 1000, d: '5' },
@@ -1776,7 +1775,9 @@ async function apiAdminEvent(req, env, json) { // те же действия, ч
 }
 
 // Потолок урона за попытку: урон в секунду танка × множитель (боеприпасы, модули, навыки) × время боя (не больше BOSS_MAX_SEC)
+const BOSS_CAP_ON = false; // проверка урона за бой выключена по решению владельца 11.12.2026: легальные правки ТТХ в админке упирались в потолок. Поставить true — включить обратно
 async function bossCap(env, tank, sec) {
+  if (!BOSS_CAP_ON) return Number.MAX_SAFE_INTEGER; // проверка выключена: потолка нет, дневной лимит BOSS_DAY_CAP работает
   const m = /^([lmh])(\d{1,2})/.exec(tank), base = m && BOSS_TANK[m[1] + m[2]];
   if (!base) return 0;
   const o = (await tsAll(env))[String(tank).toLowerCase()] || {}, st = [o.dm !== undefined ? o.dm / 10 : base[0], o.cd !== undefined ? o.cd : base[1]]; // правки админа учитываются
