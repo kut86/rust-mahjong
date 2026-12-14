@@ -2606,33 +2606,50 @@ async function apiAdminCfgLoad(req, env, json) {
   return json({ ...out, published: true, v: p.v });
 }
 
+// ===== Пересылка уведомлений другому магазину =====
+// У кошелька один адрес уведомлений, а магазинов может быть два. Чужие платежи (метка не rm:…) пересылаем
+// второму магазину как есть: свои метки он не примет. Воркер ничего не хранит: в теле уведомления есть
+// контакты плательщика, поэтому текст в KV не пишем. Доставка — три попытки за запрос; если не вышло,
+// воркер отвечает 502, и ЮMoney повторяет сам (через 10 минут и через час).
+const FWD_TRIES = 3;
+async function ymFwdSend(env, body, ct, tries) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const fr = await fetch(env.YM_FORWARD_URL, { method: 'POST', headers: { 'Content-Type': ct || 'application/x-www-form-urlencoded' }, body });
+      if (fr.status >= 200 && fr.status < 300) return true; // доставлено
+    } catch (e) { /* пробуем ещё раз */ }
+    if (i + 1 < tries) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+  }
+  return false;
+}
+async function ymFwdMark(env, key) { if (!key) return; try { await env.RATING.put(key, '1', { expirationTtl: 7 * 86400 }); } catch (e) { /* отметка не критична */ } }
+async function ymFwd(env, raw, p, ct) { // 'ours' | 'test' | 'ok' | 'sent' | 'fail'; вызывать только после проверки подписи
+  const opId = String(p.operation_id || '');
+  if (opId === 'test-notification') return 'test'; // кнопка «Протестировать» в ЮMoney: денег нет, магазину не нужна
+  if (String(p.label || '').trim().startsWith('rm:')) return 'ours'; // платёж игры: магазину не нужен, начисление ниже
+  const op = String(p.operation_id || '').slice(0, 60), key = op ? 'ymf:' + op : '';
+  if (key) { try { if (await env.RATING.get(key)) return 'sent'; } catch (e) { /* считаем неотправленным */ } }
+  if (await ymFwdSend(env, raw, ct, FWD_TRIES)) { await ymFwdMark(env, key); return 'ok'; }
+  return 'fail'; // тело не сохраняем: повтор придёт от ЮMoney
+}
 async function payYoomoney(req, env) {
   if (req.method !== 'POST') return new Response('ok');
   const raw = await req.text();
-  // У кошелька ЮMoney один адрес уведомлений. Если в нём раньше был другой магазин, пересылаем ему то же самое уведомление как есть.
-  let fwdFail = false;
-  if (env.YM_FORWARD_URL) { // пересылка не зависит от базы D1; успешно отправленную операцию повторно не пересылаем (ЮMoney может присылать её заново)
-    let opId = '';
-    try { opId = String(new URLSearchParams(raw).get('operation_id') || '').slice(0, 60); } catch (e) { /* пусто */ }
-    let sent = false;
-    try { sent = !!opId && !!(await env.RATING.get('ymf:' + opId)); } catch (e) { /* считаем неотправленным */ }
-    if (!sent) {
-      try {
-        const fr = await fetch(env.YM_FORWARD_URL, { method: 'POST', headers: { 'Content-Type': req.headers.get('Content-Type') || 'application/x-www-form-urlencoded' }, body: raw });
-        if (fr.status >= 500) fwdFail = true;
-        else if (opId) { try { await env.RATING.put('ymf:' + opId, '1', { expirationTtl: 7 * 86400 }); } catch (e) { /* не страшно */ } }
-      } catch (e) { fwdFail = true; }
-    }
-  }
-  if (!env.YM_SECRET || !env.DB) return new Response(fwdFail ? 'fwd failed' : 'not configured', { status: fwdFail ? 502 : (env.YM_FORWARD_URL ? 200 : 503) });
   const p = {};
   try { for (const [k, v] of new URLSearchParams(raw).entries()) p[k] = String(v); } catch (e) { /* пусто */ }
   const badStatus = env.YM_FORWARD_URL ? 200 : 400;
   let good = false;
-  if (p.sign) good = sameStr(await ymSign(p, env.YM_SECRET), String(p.sign).toLowerCase());
-  else if (p.sha1_hash) good = sameStr(await ymSha1(p, env.YM_SECRET), String(p.sha1_hash).toLowerCase());
+  if (env.YM_SECRET) {
+    if (p.sign) good = sameStr(await ymSign(p, env.YM_SECRET), String(p.sign).toLowerCase());
+    else if (p.sha1_hash) good = sameStr(await ymSha1(p, env.YM_SECRET), String(p.sha1_hash).toLowerCase());
+  }
+  // Пересылка чужого платежа другому магазину (YM_FORWARD_URL) — только с проверенной подписью.
+  let fwdSt = 'off';
+  if (good && env.YM_FORWARD_URL) fwdSt = await ymFwd(env, raw, p, req.headers.get('Content-Type') || '');
+  const fwdFail = fwdSt === 'fail';
+  if (!env.YM_SECRET || !env.DB) return new Response(fwdFail ? 'fwd failed' : 'not configured', { status: fwdFail ? 502 : (env.YM_FORWARD_URL ? 200 : 503) });
   const note = async (extra) => {
-    const rec = { t: new Date().toISOString(), type: p.notification_type, op: p.operation_id, label: p.label || '', amount: p.withdraw_amount || p.amount, hasSign: !!p.sign, hasSha1: !!p.sha1_hash, sign_ok: good, fwd: env.YM_FORWARD_URL ? (fwdFail ? 'fail' : 'ok') : 'off', ...extra };
+    const rec = { t: new Date().toISOString(), type: p.notification_type, op: p.operation_id, label: p.label || '', amount: p.withdraw_amount || p.amount, hasSign: !!p.sign, hasSha1: !!p.sha1_hash, sign_ok: good, fwd: fwdSt, ...extra };
     try { await env.RATING.put('ymlast', JSON.stringify(rec)); } catch (e) { /* не критично */ }
     const lb = String(p.label || '').trim();
     if (p.operation_id && p.operation_id !== 'test-notification') await payLogWrite(env, { op: 'ym:' + String(p.operation_id).slice(0, 60), sid: lb.startsWith('rm:') ? lb.slice(3, 67) : '', label: p.label || '', amount: rec.amount, gems: extra.gems, st: extra.result, fwd: rec.fwd, sign_ok: good });
