@@ -2219,6 +2219,7 @@ async function payRetry(env, adm, op) {
   }
   if (!r) return { e: 'no_pay', code: 404 };
   if (r.st === 'bad_sign') return { e: 'bad_sign', code: 400 };
+  if (r.st === 'test') return { e: 'test', code: 400 }; // тестовое уведомление: денег нет, начислять нечего
   if (!r.sid) return { e: 'no_player', code: 400 };
   const gems = Math.floor(Number(r.gems) || 0);
   if (gems < 1) return { e: 'no_gems', code: 400 };
@@ -2612,6 +2613,10 @@ async function apiAdminCfgLoad(req, env, json) {
 // контакты плательщика, поэтому текст в KV не пишем. Доставка — три попытки за запрос; если не вышло,
 // воркер отвечает 502, и ЮMoney повторяет сам (через 10 минут и через час).
 const FWD_TRIES = 3;
+// Тестовое уведомление из кабинета ЮMoney (кнопка «Протестировать»): денег нет. ЮMoney помечает его полем
+// test_notification=true; старое значение operation_id='test-notification' тоже узнаём. Такое уведомление
+// не пересылаем в магазин и не начисляем — только пишем строку в журнал со статусом 'test'.
+const ymIsTest = (p) => String((p && p.test_notification) || '').toLowerCase() === 'true' || String((p && p.operation_id) || '') === 'test-notification';
 async function ymFwdSend(env, body, ct, tries) {
   for (let i = 0; i < tries; i++) {
     try {
@@ -2625,7 +2630,7 @@ async function ymFwdSend(env, body, ct, tries) {
 async function ymFwdMark(env, key) { if (!key) return; try { await env.RATING.put(key, '1', { expirationTtl: 7 * 86400 }); } catch (e) { /* отметка не критична */ } }
 async function ymFwd(env, raw, p, ct) { // 'ours' | 'test' | 'ok' | 'sent' | 'fail'; вызывать только после проверки подписи
   const opId = String(p.operation_id || '');
-  if (opId === 'test-notification') return 'test'; // кнопка «Протестировать» в ЮMoney: денег нет, магазину не нужна
+  if (ymIsTest(p)) return 'test'; // кнопка «Протестировать» в ЮMoney: денег нет, магазину не нужна
   if (String(p.label || '').trim().startsWith('rm:')) return 'ours'; // платёж игры: магазину не нужен, начисление ниже
   const op = String(p.operation_id || '').slice(0, 60), key = op ? 'ymf:' + op : '';
   if (key) { try { if (await env.RATING.get(key)) return 'sent'; } catch (e) { /* считаем неотправленным */ } }
@@ -2652,13 +2657,16 @@ async function payYoomoney(req, env) {
     const rec = { t: new Date().toISOString(), type: p.notification_type, op: p.operation_id, label: p.label || '', amount: p.withdraw_amount || p.amount, hasSign: !!p.sign, hasSha1: !!p.sha1_hash, sign_ok: good, fwd: fwdSt, ...extra };
     try { await env.RATING.put('ymlast', JSON.stringify(rec)); } catch (e) { /* не критично */ }
     const lb = String(p.label || '').trim();
-    if (p.operation_id && p.operation_id !== 'test-notification') await payLogWrite(env, { op: 'ym:' + String(p.operation_id).slice(0, 60), sid: lb.startsWith('rm:') ? lb.slice(3, 67) : '', label: p.label || '', amount: rec.amount, gems: extra.gems, st: extra.result, fwd: rec.fwd, sign_ok: good });
+    if (p.operation_id) await payLogWrite( // тест тоже пишем: он виден в журнале со статусом «тест»
+      env, { op: 'ym:' + String(p.operation_id).slice(0, 60), sid: lb.startsWith('rm:') ? lb.slice(3, 67) : '', label: p.label || '', amount: rec.amount, gems: extra.gems, st: extra.result, fwd: rec.fwd, sign_ok: good });
   };
   if (!good) { await note({ result: 'bad_sign' }); return new Response('bad sign', { status: badStatus }); }
   const label = String(p.label || '').trim();
   const okRes = () => new Response(fwdFail ? 'fwd failed' : 'ok', { status: fwdFail ? 502 : 200 });
+  // Тест: только запись в журнал. Ни пересылки в магазин, ни кристаллов.
+  if (ymIsTest(p)) { await note({ result: 'test' }); return okRes(); }
   if (!label.startsWith('rm:')) await note({ result: 'not_ours' });
-  if (!label.startsWith('rm:') || p.codepro === 'true' || p.unaccepted === 'true' || (p.currency && p.currency !== '643') || !p.operation_id || p.operation_id === 'test-notification') return okRes();
+  if (!label.startsWith('rm:') || p.codepro === 'true' || p.unaccepted === 'true' || (p.currency && p.currency !== '643') || !p.operation_id) return okRes();
   const rub = Number(p.withdraw_amount || p.amount);
   const gems = Math.floor((rub || 0) * gemRate(env) + 1e-9);
   if (!(gems >= 1) || gems > 1000000) return okRes();
