@@ -2617,24 +2617,35 @@ const FWD_TRIES = 3;
 // test_notification=true; старое значение operation_id='test-notification' тоже узнаём. Такое уведомление
 // не пересылаем в магазин и не начисляем — только пишем строку в журнал со статусом 'test'.
 const ymIsTest = (p) => String((p && p.test_notification) || '').toLowerCase() === 'true' || String((p && p.operation_id) || '') === 'test-notification';
+// Ответ магазина на пересланное уведомление: 'ok' — доставлено (2xx и result не "fail");
+// 'rej' — магазин не принял метку ("Incorrect label"): повтор бессмыслен, метку не ставим;
+// 'retry' — сеть, не 2xx или временный отказ: пробуем ещё раз, затем ЮMoney повторит при 502.
 async function ymFwdSend(env, body, ct, tries) {
   for (let i = 0; i < tries; i++) {
     try {
       const fr = await fetch(env.YM_FORWARD_URL, { method: 'POST', headers: { 'Content-Type': ct || 'application/x-www-form-urlencoded' }, body });
-      if (fr.status >= 200 && fr.status < 300) return true; // доставлено
+      if (fr.status >= 200 && fr.status < 300) {
+        let j = null;
+        try { j = JSON.parse(await fr.text()); } catch (e) { /* не JSON — считаем доставленным */ }
+        const r = j && typeof j === 'object' ? String(j.result || '').toLowerCase() : '';
+        if (!r || r === 'success') return 'ok';
+        if (r === 'fail' && /incorrect label/i.test(String(j.message || ''))) return 'rej';
+      }
     } catch (e) { /* пробуем ещё раз */ }
     if (i + 1 < tries) await new Promise((r) => setTimeout(r, 400 * (i + 1)));
   }
-  return false;
+  return 'retry';
 }
 async function ymFwdMark(env, key) { if (!key) return; try { await env.RATING.put(key, '1', { expirationTtl: 7 * 86400 }); } catch (e) { /* отметка не критична */ } }
-async function ymFwd(env, raw, p, ct) { // 'ours' | 'test' | 'ok' | 'sent' | 'fail'; вызывать только после проверки подписи
+async function ymFwd(env, raw, p, ct) { // 'ours' | 'test' | 'ok' | 'rej' | 'sent' | 'fail'; вызывать только после проверки подписи
   const opId = String(p.operation_id || '');
   if (ymIsTest(p)) return 'test'; // кнопка «Протестировать» в ЮMoney: денег нет, магазину не нужна
   if (String(p.label || '').trim().startsWith('rm:')) return 'ours'; // платёж игры: магазину не нужен, начисление ниже
   const op = String(p.operation_id || '').slice(0, 60), key = op ? 'ymf:' + op : '';
   if (key) { try { if (await env.RATING.get(key)) return 'sent'; } catch (e) { /* считаем неотправленным */ } }
-  if (await ymFwdSend(env, raw, ct, FWD_TRIES)) { await ymFwdMark(env, key); return 'ok'; }
+  const res = await ymFwdSend(env, raw, ct, FWD_TRIES);
+  if (res === 'ok') { await ymFwdMark(env, key); return 'ok'; }
+  if (res === 'rej') return 'rej'; // магазин не принял метку: повтор не поможет, метку не ставим
   return 'fail'; // тело не сохраняем: повтор придёт от ЮMoney
 }
 async function payYoomoney(req, env) {
