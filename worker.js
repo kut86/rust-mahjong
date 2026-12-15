@@ -2666,7 +2666,8 @@ async function payYoomoney(req, env) {
   const fwdFail = fwdSt === 'fail';
   if (!env.YM_SECRET || !env.DB) return new Response(fwdFail ? 'fwd failed' : 'not configured', { status: fwdFail ? 502 : (env.YM_FORWARD_URL ? 200 : 503) });
   const note = async (extra) => {
-    const rec = { t: new Date().toISOString(), type: p.notification_type, op: p.operation_id, label: p.label || '', amount: p.withdraw_amount || p.amount, hasSign: !!p.sign, hasSha1: !!p.sha1_hash, sign_ok: good, fwd: fwdSt, ...extra };
+    // keys — только имена полей запроса (без значений: в них контакты плательщика), чтобы понять, что прислал ЮMoney
+    const rec = { t: new Date().toISOString(), type: p.notification_type, op: p.operation_id, label: p.label || '', amount: p.withdraw_amount || p.amount, hasSign: !!p.sign, hasSha1: !!p.sha1_hash, keys: Object.keys(p).sort(), ct: (req.headers.get('Content-Type') || '').slice(0, 60), sign_ok: good, fwd: fwdSt, ...extra };
     try { await env.RATING.put('ymlast', JSON.stringify(rec)); } catch (e) { /* не критично */ }
     const lb = String(p.label || '').trim();
     if (p.operation_id) await payLogWrite( // тест тоже пишем: он виден в журнале со статусом «тест»
