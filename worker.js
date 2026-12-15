@@ -2654,14 +2654,15 @@ async function payYoomoney(req, env) {
   const p = {};
   try { for (const [k, v] of new URLSearchParams(raw).entries()) p[k] = String(v); } catch (e) { /* пусто */ }
   const badStatus = env.YM_FORWARD_URL ? 200 : 400;
+  const isTest = ymIsTest(p); // тест из кабинета ЮMoney: поле test_notification=true или старая метка test-notification
   let good = false;
   if (env.YM_SECRET) {
     if (p.sign) good = sameStr(await ymSign(p, env.YM_SECRET), String(p.sign).toLowerCase());
     else if (p.sha1_hash) good = sameStr(await ymSha1(p, env.YM_SECRET), String(p.sha1_hash).toLowerCase());
   }
-  // Пересылка чужого платежа другому магазину (YM_FORWARD_URL) — только с проверенной подписью.
-  let fwdSt = 'off';
-  if (good && env.YM_FORWARD_URL) fwdSt = await ymFwd(env, raw, p, req.headers.get('Content-Type') || '');
+  // Пересылка чужого платежа другому магазину (YM_FORWARD_URL) — только с проверенной подписью и не для теста.
+  let fwdSt = isTest ? 'test' : 'off';
+  if (good && env.YM_FORWARD_URL && !isTest) fwdSt = await ymFwd(env, raw, p, req.headers.get('Content-Type') || '');
   const fwdFail = fwdSt === 'fail';
   if (!env.YM_SECRET || !env.DB) return new Response(fwdFail ? 'fwd failed' : 'not configured', { status: fwdFail ? 502 : (env.YM_FORWARD_URL ? 200 : 503) });
   const note = async (extra) => {
@@ -2671,11 +2672,12 @@ async function payYoomoney(req, env) {
     if (p.operation_id) await payLogWrite( // тест тоже пишем: он виден в журнале со статусом «тест»
       env, { op: 'ym:' + String(p.operation_id).slice(0, 60), sid: lb.startsWith('rm:') ? lb.slice(3, 67) : '', label: p.label || '', amount: rec.amount, gems: extra.gems, st: extra.result, fwd: rec.fwd, sign_ok: good });
   };
+  const okRes = () => new Response(fwdFail ? 'fwd failed' : 'ok', { status: fwdFail ? 502 : 200 });
+  // Тест из кабинета ЮMoney: только запись в журнал. Ни пересылки, ни кристаллов. Проверяем до подписи:
+  // у тестового уведомления подписи может не быть, а вреда от такой записи нет.
+  if (isTest) { await note({ result: 'test' }); return okRes(); }
   if (!good) { await note({ result: 'bad_sign' }); return new Response('bad sign', { status: badStatus }); }
   const label = String(p.label || '').trim();
-  const okRes = () => new Response(fwdFail ? 'fwd failed' : 'ok', { status: fwdFail ? 502 : 200 });
-  // Тест: только запись в журнал. Ни пересылки в магазин, ни кристаллов.
-  if (ymIsTest(p)) { await note({ result: 'test' }); return okRes(); }
   if (!label.startsWith('rm:')) await note({ result: 'not_ours' });
   if (!label.startsWith('rm:') || p.codepro === 'true' || p.unaccepted === 'true' || (p.currency && p.currency !== '643') || !p.operation_id) return okRes();
   const rub = Number(p.withdraw_amount || p.amount);
